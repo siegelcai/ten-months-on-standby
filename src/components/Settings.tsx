@@ -1,109 +1,59 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Sheet from './Sheet';
 import { exportJSON, importJSON, liveFlights, liveTrips, updateSettings, useStore } from '../lib/store';
-import { initSync, signIn, signOut, syncNow } from '../lib/sync';
+import { signIn, signOut, syncNow } from '../lib/sync';
 import { airport } from '../lib/airports';
 import { todayISO } from '../lib/format';
 import './passport.css';
 
-function SecretInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="input-wrap">
-      <input className="input" type={show ? 'text' : 'password'} value={value} placeholder={placeholder}
-        autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-        onChange={(e) => onChange(e.target.value.trim())} />
-      <button type="button" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
-    </div>
-  );
-}
-
 function SyncPanel() {
-  const settings = useStore((s) => s.settings);
   const sync = useStore((s) => s.sync);
-  const [url, setUrl] = useState(settings.supabaseUrl);
-  const [key, setKey] = useState(settings.supabaseAnonKey);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
 
-  // Persist + reconnect shortly after the user stops typing.
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    const t = window.setTimeout(() => {
-      updateSettings({ supabaseUrl: url.trim().replace(/\/+$/, ''), supabaseAnonKey: key.trim() });
-      void initSync();
-    }, 700);
-    return () => window.clearTimeout(t);
-  }, [url, key]);
-
-  async function auth(create: boolean) {
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
     setBusy(true); setMsg(null);
-    try {
-      const r = await signIn(email.trim(), password, create);
-      if (r) setMsg({ text: r }); else setPassword('');
-    } catch (e) {
-      setMsg({ text: e instanceof Error ? e.message : String(e), err: true });
-    } finally { setBusy(false); }
+    try { await signIn(username); setUsername(''); }
+    catch (err) { setMsg(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err)); }
+    finally { setBusy(false); }
   }
 
   const dot = sync.status === 'idle' ? 'ok' : sync.status === 'syncing' ? 'busy' : sync.status === 'error' ? 'err' : '';
   const statusText = {
-    off: 'Not connected. Your data is stored on this device only.',
-    'signed-out': 'Connected to Supabase. Sign in to sync.',
+    off: 'Cloud sync isn’t set up in this build. Your data is stored on this device only.',
+    'signed-out': 'Sign in with your username to sync across devices.',
     idle: `Synced${sync.lastSync ? ` · ${new Date(sync.lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`,
     syncing: 'Syncing…',
     error: `Sync error: ${sync.message ?? 'unknown'}`,
   }[sync.status];
-  const signedIn = sync.status === 'idle' || sync.status === 'syncing' || (sync.status === 'error' && !!sync.email);
+  const signedIn = !!sync.user;
 
   return (
     <div className="stack">
-      <div className="field"><label>Project URL</label>
-        <input className="input" type="url" inputMode="url" placeholder="https://xxxx.supabase.co" value={url}
-          autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
-      </div>
-      <div className="field"><label>Publishable key</label><SecretInput value={key} onChange={setKey} placeholder="sb_publishable_… (or legacy eyJ… anon key)" /></div>
       <div className="set-status"><span className={`set-dot ${dot}`} /><span className={sync.status === 'error' ? '' : 'muted'} style={sync.status === 'error' ? { color: 'var(--bad)' } : undefined}>{statusText}</span></div>
 
       {sync.status === 'signed-out' && (
-        <>
-          <div className="field"><label>Email</label>
-            <input className="input" type="email" autoComplete="username" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <form className="stack" onSubmit={(e) => void login(e)}>
+          <div className="field"><label>Username</label>
+            <input className="input" type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              enterKeyHint="go" value={username} onChange={(e) => setUsername(e.target.value)} />
           </div>
-          <div className="field"><label>Password</label>
-            <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </div>
-          <div className="hstack">
-            <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy || !email || !password} onClick={() => auth(false)}>Sign in</button>
-            <button className="btn" style={{ flex: 1 }} disabled={busy || !email || password.length < 6} onClick={() => auth(true)}>Create account</button>
-          </div>
-        </>
+          <button className="btn btn-primary" type="submit" disabled={busy || !username.trim()}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form>
       )}
 
       {signedIn && (
         <>
-          <div className="muted" style={{ fontSize: 14, paddingLeft: 4 }}>Signed in as <strong style={{ color: 'var(--text)' }}>{sync.email}</strong></div>
+          <div className="muted" style={{ fontSize: 14, paddingLeft: 4 }}>Signed in as <strong style={{ color: 'var(--text)' }}>{sync.user}</strong></div>
           <div className="hstack">
             <button className="btn" style={{ flex: 1 }} disabled={sync.status === 'syncing'} onClick={() => void syncNow()}>Sync now</button>
             <button className="btn btn-danger" style={{ flex: 1 }} onClick={() => void signOut()}>Sign out</button>
           </div>
         </>
       )}
-      {msg && <div className={`set-msg ${msg.err ? 'err' : ''}`}>{msg.text}</div>}
-
-      <div className="set-help">
-        Setup (one time):
-        <ol>
-          <li>Create a free project at <a href="https://supabase.com" target="_blank" rel="noreferrer">supabase.com</a>.</li>
-          <li>Open SQL Editor and run <code>supabase/schema.sql</code> from this app’s repo.</li>
-          <li>Click <em>Connect</em> at the top of your Supabase project and copy the Project URL and the <em>publishable</em> key (starts with <code>sb_publishable_</code>) into the fields above. Never use the secret key.</li>
-          <li>Create an account here. If email confirmation is on, confirm it from your inbox, then sign in.</li>
-          <li>On every other device, enter the same URL and key and sign in with the <em>same</em> email.</li>
-        </ol>
-      </div>
+      {msg && <div className="set-msg err">{msg}</div>}
     </div>
   );
 }
@@ -166,21 +116,6 @@ export default function Settings({ depth }: { depth: number }) {
         </label>
       </div>
 
-      <div className="section-title">Flight lookup</div>
-      <div className="stack">
-        <div className="field"><label>AeroDataBox API key (RapidAPI)</label>
-          <SecretInput value={settings.rapidApiKey} onChange={(v) => updateSettings({ rapidApiKey: v })} placeholder="Paste your X-RapidAPI-Key" />
-        </div>
-        <div className="set-help">
-          Auto-fills times, aircraft and route from a flight number.
-          <ol>
-            <li>Sign up at <a href="https://rapidapi.com" target="_blank" rel="noreferrer">rapidapi.com</a>.</li>
-            <li>Search for <strong>AeroDataBox</strong> and subscribe to the free Basic plan.</li>
-            <li>Copy your <code>X-RapidAPI-Key</code> and paste it above. It’s stored only on this device.</li>
-          </ol>
-        </div>
-      </div>
-
       <div className="section-title">Cloud sync</div>
       <SyncPanel />
 
@@ -193,7 +128,7 @@ export default function Settings({ depth }: { depth: number }) {
       </div>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => void doImport(e)} />
 
-      <p className="faint" style={{ textAlign: 'center', fontSize: 12, marginTop: 28 }}>Standby Passport · data stays on your device and your own Supabase.</p>
+      <p className="faint" style={{ textAlign: 'center', fontSize: 12, marginTop: 28 }}>Standby Passport · data stays on your device and syncs to your account.</p>
     </Sheet>
   );
 }

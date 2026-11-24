@@ -14,18 +14,28 @@ npm run build      # production build in dist/
 
 Every push to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`. Open **https://caipi314.github.io/ten-months-on-standby/** in **Safari → Share → Add to Home Screen**.
 
-## Auto-fill by flight number (AeroDataBox)
+## Accounts and shared config
 
-1. Create an account at rapidapi.com and subscribe to **AeroDataBox** (the free Basic tier is enough for personal logging).
-2. Copy your `X-RapidAPI-Key` into **Passport → ⚙︎ Settings → Flight lookup**.
+Sign-in is just a username (**Settings → Cloud sync**). There are no per-device keys to paste: the Supabase URL and publishable key are baked into the build from [`.env`](.env.example), and the AeroDataBox key lives server-side in a Supabase Edge Function.
 
-The key is stored only on your device.
+To add a person, run this in the Supabase SQL Editor:
 
-## Cloud sync (Supabase)
+```sql
+insert into public.users (username) values ('alex');
+```
 
-1. Create a free project at supabase.com.
-2. In the SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql). It creates the `flights` and `trips` tables with row-level security.
-3. Copy the **Project URL** and **anon public key** from Project Settings → API into **Settings → Cloud sync**, then create an account or sign in.
+Anyone who knows a username can view and edit that user's flights. There is no password.
+
+### One-time backend setup
+
+1. Create a free project at supabase.com and run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor. If you are upgrading from email logins, run [`supabase/migrate-to-usernames.sql`](supabase/migrate-to-usernames.sql) instead. It keeps all existing data.
+2. Put the Project URL and **publishable** key in `.env` (see `.env.example`). Both are public by design.
+3. Deploy the flight lookup proxy with your RapidAPI key (subscribe to **AeroDataBox** on rapidapi.com; the free Basic tier is enough):
+
+   ```bash
+   supabase functions deploy flight-lookup --no-verify-jwt
+   supabase secrets set RAPIDAPI_KEY=<your X-RapidAPI-Key>
+   ```
 
 Data is cached on the device and works offline. Changes sync when you're back online.
 

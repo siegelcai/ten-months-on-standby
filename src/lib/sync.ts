@@ -1,33 +1,28 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getState, onLocalChange, setState, setSync } from './store';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, cloudConfigured } from '../config';
 import type { Flight, Trip } from './types';
 
 let client: SupabaseClient | null = null;
-let clientKey = '';
 let pushTimer: number | undefined;
 let running = false;
 
+export const normalizeUsername = (u: string) => u.trim().toLowerCase();
+
 export function supabase(): SupabaseClient | null {
-  const { supabaseUrl, supabaseAnonKey } = getState().settings;
-  if (!supabaseUrl || !supabaseAnonKey) return null;
-  const k = supabaseUrl + supabaseAnonKey;
-  if (!client || clientKey !== k) {
-    client = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: true, storageKey: 'passport.auth' } });
-    clientKey = k;
-    client.auth.onAuthStateChange((_e, session) => {
-      setSync({ status: session ? 'idle' : 'signed-out', email: session?.user.email ?? null });
-      if (session) void syncNow();
-    });
-  }
+  if (!cloudConfigured()) return null;
+  client ??= createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   return client;
 }
 
+const currentUser = () => getState().settings.username || null;
+
 export async function initSync() {
-  const sb = supabase();
-  if (!sb) { setSync({ status: 'off' }); return; }
-  const { data } = await sb.auth.getSession();
-  setSync({ status: data.session ? 'idle' : 'signed-out', email: data.session?.user.email ?? null });
-  if (data.session) await syncNow();
+  try { localStorage.removeItem('passport.auth'); } catch { /* old email-login session, no longer used */ }
+  if (!supabase()) { setSync({ status: 'off', user: null }); return; }
+  const user = currentUser();
+  setSync({ status: user ? 'idle' : 'signed-out', user });
+  if (user) await syncNow();
 }
 
 onLocalChange(() => {
@@ -42,19 +37,19 @@ type Row = { id: string; data: Flight | Trip; updated_at: string; deleted: boole
 export async function syncNow() {
   const sb = supabase();
   if (!sb || running || !navigator.onLine) return;
-  const { data: sess } = await sb.auth.getSession();
-  if (!sess.session) return;
+  const user = currentUser();
+  if (!user) return;
   running = true;
-  setSync({ status: 'syncing', message: null });
+  setSync({ status: 'syncing', message: null, user });
   try {
     // Full two-way reconcile on every sync. (An incremental "changed since last pull" filter is
     // unsafe here: updated_at is the editing device's clock, so rows uploaded late by another
     // device can carry timestamps older than our last pull and would never be downloaded.)
     for (const table of ['flights', 'trips'] as const) {
-      // 1. Download everything this account has on the server.
+      // 1. Download everything this user has on the server.
       const remote = new Map<string, Row>();
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await sb.from(table).select('id,data,updated_at,deleted').order('id').range(from, from + 999);
+        const { data, error } = await sb.from(table).select('id,data,updated_at,deleted').eq('username', user).order('id').range(from, from + 999);
         if (error) throw error;
         for (const r of (data ?? []) as Row[]) remote.set(r.id, r);
         if (!data || data.length < 1000) break;
@@ -79,7 +74,7 @@ export async function syncNow() {
         return !r || Date.parse(d.updatedAt) > Date.parse(r.updated_at) || !!d.deleted !== r.deleted;
       });
       for (let i = 0; i < toPush.length; i += 500) {
-        const rows = toPush.slice(i, i + 500).map((d) => ({ id: d.id, data: d, updated_at: d.updatedAt, deleted: !!d.deleted }));
+        const rows = toPush.slice(i, i + 500).map((d) => ({ id: d.id, username: user, data: d, updated_at: d.updatedAt, deleted: !!d.deleted }));
         const { error } = await sb.from(table).upsert(rows);
         if (error) throw error;
       }
@@ -104,16 +99,32 @@ export async function syncNow() {
   }
 }
 
-export async function signIn(email: string, password: string, create: boolean) {
+/** Username-only sign-in. The user must already exist in the `users` table (add new people there). */
+export async function signIn(username: string) {
   const sb = supabase();
-  if (!sb) throw new Error('Add your Supabase URL and anon key first.');
-  const res = create ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
-  if (res.error) throw res.error;
-  if (create && !res.data.session) return 'Check your inbox to confirm your email, then sign in here.';
-  return null;
+  if (!sb) throw new Error('Cloud sync is not configured in this build.');
+  const user = normalizeUsername(username);
+  const { data, error } = await sb.from('users').select('username').eq('username', user).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error(`No user named “${user}”.`);
+  // Local data from a different account must not be uploaded into this one.
+  // (owner === null means it predates accounts on this device, so it is kept and uploaded.)
+  setState((s) => {
+    const switching = s.owner !== null && s.owner !== user;
+    return {
+      ...s,
+      ...(switching ? { flights: {}, trips: {}, dirty: { flights: [], trips: [] } } : {}),
+      owner: user,
+      lastPull: null,
+      settings: { ...s.settings, username: user },
+    };
+  });
+  setSync({ status: 'idle', user, message: null });
+  await syncNow();
 }
 
 export async function signOut() {
-  await supabase()?.auth.signOut();
-  setState((s) => ({ ...s, lastPull: null }));
+  await syncNow(); // push any last edits before letting go of the account
+  setState((s) => ({ ...s, lastPull: null, settings: { ...s.settings, username: '' } }));
+  setSync({ status: supabase() ? 'signed-out' : 'off', user: null, message: null });
 }

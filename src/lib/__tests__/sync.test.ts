@@ -3,21 +3,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Flight } from '../types';
 
 /** Minimal in-memory stand-in for the Supabase tables + auth that sync.ts uses. */
-type Row = { id: string; data: unknown; updated_at: string; deleted: boolean };
+type Row = { id: string; username?: string; data: unknown; updated_at: string; deleted: boolean };
 const server: Record<string, Map<string, Row>> = { flights: new Map(), trips: new Map() };
 
+const users = new Set(['me', 'alex']);
+
+vi.mock('../../config', () => ({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', cloudConfigured: () => true }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
-    auth: {
-      getSession: async () => ({ data: { session: { user: { email: 'me@example.com' } } } }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-    },
     from: (table: string) => ({
       select: () => ({
-        order: () => ({
-          range: async (from: number, to: number) => ({
-            data: [...server[table].values()].sort((a, b) => a.id.localeCompare(b.id)).slice(from, to + 1),
-            error: null,
+        eq: (_col: string, val: string) => ({
+          maybeSingle: async () => ({ data: users.has(val) ? { username: val } : null, error: null }),
+          order: () => ({
+            range: async (from: number, to: number) => ({
+              data: [...server[table].values()].filter((r) => r.username === val).sort((a, b) => a.id.localeCompare(b.id)).slice(from, to + 1),
+              error: null,
+            }),
           }),
         }),
       }),
@@ -42,7 +44,7 @@ async function device(storage: Record<string, string>) {
   vi.resetModules();
   const store = await import('../store');
   const sync = await import('../sync');
-  store.updateSettings({ supabaseUrl: 'https://x.supabase.co', supabaseAnonKey: 'sb_publishable_test' });
+  if (!store.getState().settings.username) store.updateSettings({ username: 'me' });
   const save = () => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; storage[k] = localStorage.getItem(k)!; } };
   return { store, sync, save };
 }
@@ -84,7 +86,7 @@ describe('sync', () => {
   });
 
   it('keeps the newest edit when both sides changed, and propagates deletes', async () => {
-    server.flights.set('f3', { id: 'f3', data: { ...flight('f3', ''), seat: 'old' }, updated_at: '2026-11-01T00:00:00+00:00', deleted: false });
+    server.flights.set('f3', { id: 'f3', username: 'me', data: { ...flight('f3', ''), seat: 'old' }, updated_at: '2026-11-01T00:00:00+00:00', deleted: false });
     const phone: Record<string, string> = {};
     let d = await device(phone);
     d.store.setState((s) => ({ ...s, flights: { f3: { ...flight('f3', '2026-11-02T00:00:00.000Z'), seat: 'new' } } }));
@@ -111,5 +113,39 @@ describe('sync', () => {
     await d.sync.syncNow();
     expect(server.flights.get('f4')!.updated_at).toBe(first);
     expect(d.store.getState().dirty.flights).toEqual([]);
+  });
+
+  it('signs in by username only, and rejects unknown users', async () => {
+    const d = await device({});
+    d.store.updateSettings({ username: '' });
+    await expect(d.sync.signIn('nobody')).rejects.toThrow(/No user/);
+    await d.sync.signIn('  Me ');
+    expect(d.store.getState().settings.username).toBe('me');
+    expect(d.store.getState().sync.user).toBe('me');
+  });
+
+  it('keeps pre-account local data and uploads it on first sign-in', async () => {
+    const d = await device({});
+    d.store.updateSettings({ username: '' });
+    d.store.setState((s) => ({ ...s, owner: null, flights: { f5: flight('f5', '2026-11-01T00:00:00.000Z') } }));
+    await d.sync.signIn('me');
+    expect(server.flights.get('f5')?.username).toBe('me');
+  });
+
+  it('keeps each user’s flights separate when switching accounts on one device', async () => {
+    const d = await device({});
+    await d.sync.signIn('me');
+    d.store.saveFlight(flight('mine', ''));
+    await d.sync.signOut();
+    await d.sync.signIn('alex');
+    expect(d.store.liveFlights()).toEqual([]);
+    d.store.saveFlight(flight('theirs', ''));
+    await d.sync.syncNow();
+    expect(server.flights.get('mine')?.username).toBe('me');
+    expect(server.flights.get('theirs')?.username).toBe('alex');
+
+    await d.sync.signOut();
+    await d.sync.signIn('me');
+    expect(d.store.liveFlights().map((f) => f.id)).toEqual(['mine']);
   });
 });

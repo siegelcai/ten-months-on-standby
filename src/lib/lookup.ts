@@ -1,4 +1,4 @@
-import { getState } from './store';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, cloudConfigured } from '../config';
 
 export interface LookupResult {
   flightNumber: string;
@@ -37,13 +37,13 @@ interface AdbFlight {
 export const normalizeFlightNumber = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export async function lookupFlight(flightNumber: string, date: string): Promise<LookupResult[]> {
-  const key = getState().settings.rapidApiKey;
-  if (!key) throw new Error('Add your AeroDataBox (RapidAPI) key in Settings to auto-fill flights.');
+  if (!cloudConfigured()) throw new Error('Flight lookup is not configured in this build.');
   const num = normalizeFlightNumber(flightNumber);
-  const url = `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(num)}/${date}?withAircraftImage=false&withLocation=false&dateLocalRole=Departure`;
-  const res = await fetch(url, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
+  // Proxied through the `flight-lookup` Supabase Edge Function, which holds the shared AeroDataBox key.
+  const url = `${SUPABASE_URL}/functions/v1/flight-lookup?number=${encodeURIComponent(num)}&date=${encodeURIComponent(date)}`;
+  const res = await fetch(url, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
   if (res.status === 204 || res.status === 404) return [];
-  if (res.status === 401 || res.status === 403) throw new Error('The API key was rejected. Check that you are subscribed to AeroDataBox on RapidAPI.');
+  if (res.status === 401 || res.status === 403) throw new Error('Flight lookup was rejected by the server. The shared AeroDataBox key may be missing or expired.');
   if (res.status === 429) throw new Error('API rate limit reached. Try again in a minute, or enter the flight manually.');
   if (!res.ok) throw new Error(`Lookup failed (${res.status}).`);
   const data = (await res.json()) as AdbFlight[];

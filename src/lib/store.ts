@@ -5,14 +5,13 @@ import type { Units } from './format';
 export interface Settings {
   units: Units;
   homeAirport: string;
-  rapidApiKey: string;
-  supabaseUrl: string;
-  supabaseAnonKey: string;
+  /** Cloud sync account (lowercase). Empty = signed out. */
+  username: string;
 }
 
 export interface SyncState {
   status: 'off' | 'signed-out' | 'idle' | 'syncing' | 'error';
-  email?: string | null;
+  user?: string | null;
   message?: string | null;
   lastSync?: string | null;
 }
@@ -22,6 +21,8 @@ interface State {
   trips: Record<string, Trip>;
   dirty: { flights: string[]; trips: string[] };
   lastPull: string | null;
+  /** Account the local flights/trips belong to (null = never signed in; data predates accounts). */
+  owner: string | null;
   settings: Settings;
   sync: SyncState;
 }
@@ -32,14 +33,19 @@ const defaults: State = {
   trips: {},
   dirty: { flights: [], trips: [] },
   lastPull: null,
-  settings: { units: 'km', homeAirport: 'YYZ', rapidApiKey: '', supabaseUrl: '', supabaseAnonKey: '' },
+  owner: null,
+  settings: { units: 'km', homeAirport: 'YYZ', username: '' },
   sync: { status: 'off' },
 };
 
 function load(): State {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s) return { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings }, sync: { status: 'off' } };
+    if (s) {
+      // Drop per-device keys from before config was shared.
+      const { units, homeAirport, username } = { ...defaults.settings, ...s.settings } as Settings;
+      return { ...defaults, ...s, settings: { units, homeAirport, username }, sync: { status: 'off' } };
+    }
   } catch { /* ignore corrupted storage */ }
   return defaults;
 }
