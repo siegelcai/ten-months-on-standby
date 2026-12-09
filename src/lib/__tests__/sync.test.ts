@@ -2,34 +2,60 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Flight } from '../types';
 
-/** Minimal in-memory stand-in for the Supabase tables + auth that sync.ts uses. */
+/** Minimal in-memory stand-in for the Supabase tables, PIN functions and row-level security that sync.ts uses. */
 type Row = { id: string; username?: string; data: unknown; updated_at: string; deleted: boolean };
 const server: Record<string, Map<string, Row>> = { flights: new Map(), trips: new Map() };
 
-const users = new Set(['me', 'alex']);
+const users = new Map<string, string | null>(); // username → PIN (null = legacy account, first sign-in sets it)
+const sessions = new Map<string, string>(); // token → username
+let nextToken = 0;
+const newSession = (u: string) => { const t = `tok${++nextToken}`; sessions.set(t, u); return { username: u, token: t }; };
 
 vi.mock('../../config', () => ({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', cloudConfigured: () => true }));
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
-    from: (table: string) => ({
-      select: () => ({
-        eq: (_col: string, val: string) => ({
-          maybeSingle: async () => ({ data: users.has(val) ? { username: val } : null, error: null }),
-          order: () => ({
-            range: async (from: number, to: number) => ({
-              data: [...server[table].values()].filter((r) => r.username === val).sort((a, b) => a.id.localeCompare(b.id)).slice(from, to + 1),
-              error: null,
+  createClient: (_url: string, _key: string, opts?: { global?: { headers?: Record<string, string> } }) => {
+    const token = opts?.global?.headers?.['x-session'];
+    const me = () => (token ? sessions.get(token) ?? null : null);
+    return {
+      rpc: async (fn: string, args: Record<string, string> = {}) => {
+        const u = (args.p_username ?? '').trim().toLowerCase();
+        if (fn === 'app_user') return { data: me(), error: null };
+        if (fn === 'sign_out') { sessions.delete(args.p_token); return { data: null, error: null }; }
+        if (fn === 'create_account') {
+          if (users.has(u)) return { data: { error: 'That username is taken.' }, error: null };
+          users.set(u, args.p_pin);
+          return { data: newSession(u), error: null };
+        }
+        if (fn === 'sign_in') {
+          if (!users.has(u)) return { data: { error: 'Wrong username or PIN.' }, error: null };
+          if (users.get(u) === null) users.set(u, args.p_pin);
+          if (users.get(u) !== args.p_pin) return { data: { error: 'Wrong username or PIN.' }, error: null };
+          return { data: newSession(u), error: null };
+        }
+        throw new Error(`unknown rpc ${fn}`);
+      },
+      from: (table: string) => ({
+        select: () => ({
+          eq: (_col: string, val: string) => ({
+            order: () => ({
+              range: async (from: number, to: number) => ({
+                data: [...server[table].values()].filter((r) => r.username === val && r.username === me()).sort((a, b) => a.id.localeCompare(b.id)).slice(from, to + 1),
+                error: null,
+              }),
             }),
           }),
         }),
+        upsert: async (rows: Row[]) => {
+          if (rows.some((r) => r.username !== me() || (server[table].has(r.id) && server[table].get(r.id)!.username !== me()))) {
+            return { error: { message: 'new row violates row-level security policy' } };
+          }
+          // Postgres returns timestamptz as "+00:00", not "Z" — mimic that.
+          for (const r of rows) server[table].set(r.id, { ...r, updated_at: new Date(r.updated_at).toISOString().replace('Z', '+00:00') });
+          return { error: null };
+        },
       }),
-      upsert: async (rows: Row[]) => {
-        // Postgres returns timestamptz as "+00:00", not "Z" — mimic that.
-        for (const r of rows) server[table].set(r.id, { ...r, updated_at: new Date(r.updated_at).toISOString().replace('Z', '+00:00') });
-        return { error: null };
-      },
-    }),
-  }),
+    };
+  },
 }));
 
 const flight = (id: string, updatedAt: string): Flight => ({
@@ -44,12 +70,15 @@ async function device(storage: Record<string, string>) {
   vi.resetModules();
   const store = await import('../store');
   const sync = await import('../sync');
-  if (!store.getState().settings.username) store.updateSettings({ username: 'me' });
+  if (!store.getState().settings.username) store.setState((st) => ({ ...st, session: newSession('me').token, settings: { ...st.settings, username: 'me' } }));
   const save = () => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; storage[k] = localStorage.getItem(k)!; } };
   return { store, sync, save };
 }
 
-beforeEach(() => { server.flights.clear(); server.trips.clear(); });
+beforeEach(() => {
+  server.flights.clear(); server.trips.clear(); sessions.clear();
+  users.clear(); users.set('me', '1111'); users.set('alex', '2222');
+});
 
 describe('sync', () => {
   it('downloads flights another device uploaded late with an older timestamp', async () => {
@@ -115,29 +144,75 @@ describe('sync', () => {
     expect(d.store.getState().dirty.flights).toEqual([]);
   });
 
-  it('signs in by username only, and rejects unknown users', async () => {
+  it('signs in with username + PIN, and rejects a wrong PIN or unknown user', async () => {
     const d = await device({});
-    d.store.updateSettings({ username: '' });
-    await expect(d.sync.signIn('nobody')).rejects.toThrow(/No user/);
-    await d.sync.signIn('  Me ');
+    await d.sync.signOut();
+    await expect(d.sync.signIn('nobody', '1111')).rejects.toThrow(/Wrong username or PIN/);
+    await expect(d.sync.signIn('me', '9999')).rejects.toThrow(/Wrong username or PIN/);
+    await expect(d.sync.signIn('me', '12')).rejects.toThrow(/4 digits/);
+    expect(d.store.getState().session).toBeNull();
+    await d.sync.signIn('  Me ', '1111');
     expect(d.store.getState().settings.username).toBe('me');
     expect(d.store.getState().sync.user).toBe('me');
   });
 
+  it('creates an account, refuses a taken username, and stays signed in across launches', async () => {
+    const phone: Record<string, string> = {};
+    let d = await device(phone);
+    await d.sync.signOut();
+    await expect(d.sync.createAccount('alex', '1234')).rejects.toThrow(/taken/);
+    await d.sync.createAccount('Sam', '4321');
+    d.store.saveFlight(flight('s1', ''));
+    await d.sync.syncNow();
+    d.save();
+    expect(server.flights.get('s1')?.username).toBe('sam');
+
+    // Reopening the app reuses the stored session: no PIN needed.
+    d = await device(phone);
+    await d.sync.initSync();
+    expect(d.store.getState().sync.status).toBe('idle');
+    expect(d.store.getState().sync.user).toBe('sam');
+  });
+
+  it('asks for the PIN again when the server no longer knows the session', async () => {
+    const phone: Record<string, string> = {};
+    let d = await device(phone);
+    d.save();
+    sessions.clear(); // e.g. a device from before PINs, or signed out elsewhere
+    d = await device(phone);
+    await d.sync.syncNow();
+    expect(d.store.getState().sync.status).toBe('signed-out');
+    expect(d.store.getState().session).toBeNull();
+    expect(d.store.getState().settings.username).toBe('me'); // prefilled for sign-in
+    await d.sync.signIn('me', '1111');
+    expect(d.store.getState().sync.status).toBe('idle');
+  });
+
+  it('lets a legacy account without a PIN choose one on first sign-in', async () => {
+    users.set('cai', null);
+    const d = await device({});
+    await d.sync.signOut();
+    await d.sync.signIn('cai', '5555');
+    await d.sync.signOut();
+    await expect(d.sync.signIn('cai', '0000')).rejects.toThrow(/Wrong/);
+    await d.sync.signIn('cai', '5555');
+    expect(d.store.getState().sync.user).toBe('cai');
+  });
+
   it('keeps pre-account local data and uploads it on first sign-in', async () => {
     const d = await device({});
-    d.store.updateSettings({ username: '' });
+    await d.sync.signOut();
     d.store.setState((s) => ({ ...s, owner: null, flights: { f5: flight('f5', '2026-11-01T00:00:00.000Z') } }));
-    await d.sync.signIn('me');
+    await d.sync.signIn('me', '1111');
     expect(server.flights.get('f5')?.username).toBe('me');
   });
 
   it('keeps each user’s flights separate when switching accounts on one device', async () => {
     const d = await device({});
-    await d.sync.signIn('me');
+    await d.sync.signIn('me', '1111');
     d.store.saveFlight(flight('mine', ''));
     await d.sync.signOut();
-    await d.sync.signIn('alex');
+    await d.sync.signIn('alex', '2222');
     expect(d.store.liveFlights()).toEqual([]);
     d.store.saveFlight(flight('theirs', ''));
     await d.sync.syncNow();
@@ -145,7 +220,7 @@ describe('sync', () => {
     expect(server.flights.get('theirs')?.username).toBe('alex');
 
     await d.sync.signOut();
-    await d.sync.signIn('me');
+    await d.sync.signIn('me', '1111');
     expect(d.store.liveFlights().map((f) => f.id)).toEqual(['mine']);
   });
 });

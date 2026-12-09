@@ -96,3 +96,4 @@
 .input-wrap .input { padding-right: 64px; }
 .input-wrap > button { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 14px; color: var(--sky); font-weight: 600; }
 @keyframes pulse { to { opacity: 0.35; } }
+.input.pin { letter-spacing: 0.4em; font-variant-numeric: tabular-nums; -webkit-text-security: disc; }

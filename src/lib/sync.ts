@@ -4,18 +4,28 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, cloudConfigured } from '../conf
 import type { Flight, Trip } from './types';
 
 let client: SupabaseClient | null = null;
+let clientToken: string | null = null;
 let pushTimer: number | undefined;
 let running = false;
 
 export const normalizeUsername = (u: string) => u.trim().toLowerCase();
 
+/** Client for the current session: row-level security only shows rows owned by the x-session token's user. */
 export function supabase(): SupabaseClient | null {
   if (!cloudConfigured()) return null;
-  client ??= createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const token = getState().session;
+  if (!client || clientToken !== token) {
+    client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: token ? { 'x-session': token } : {} },
+    });
+    clientToken = token;
+  }
   return client;
 }
 
-const currentUser = () => getState().settings.username || null;
+/** Signed in = a username plus a live session. (A username alone means the PIN is needed again.) */
+const currentUser = () => (getState().session && getState().settings.username) || null;
 
 export async function initSync() {
   try { localStorage.removeItem('passport.auth'); } catch { /* old email-login session, no longer used */ }
@@ -23,6 +33,12 @@ export async function initSync() {
   const user = currentUser();
   setSync({ status: user ? 'idle' : 'signed-out', user });
   if (user) await syncNow();
+}
+
+/** The server no longer knows our session (signed out elsewhere, or from before PINs): ask for the PIN again. */
+function sessionEnded() {
+  setState((s) => ({ ...s, session: null }));
+  setSync({ status: 'signed-out', user: null, message: 'Please sign in again with your PIN.' });
 }
 
 onLocalChange(() => {
@@ -42,6 +58,9 @@ export async function syncNow() {
   running = true;
   setSync({ status: 'syncing', message: null, user });
   try {
+    const { data: who, error: whoErr } = await sb.rpc('app_user');
+    if (whoErr) throw whoErr;
+    if (who !== user) { sessionEnded(); return; }
     // Full two-way reconcile on every sync. (An incremental "changed since last pull" filter is
     // unsafe here: updated_at is the editing device's clock, so rows uploaded late by another
     // device can carry timestamps older than our last pull and would never be downloaded.)
@@ -99,14 +118,20 @@ export async function syncNow() {
   }
 }
 
-/** Username-only sign-in. The user must already exist in the `users` table (add new people there). */
-export async function signIn(username: string) {
+type AuthResult = { username?: string; token?: string; error?: string };
+
+async function authRpc(fn: 'sign_in' | 'create_account', username: string, pin: string) {
   const sb = supabase();
   if (!sb) throw new Error('Cloud sync is not configured in this build.');
-  const user = normalizeUsername(username);
-  const { data, error } = await sb.from('users').select('username').eq('username', user).maybeSingle();
+  if (!/^\d{4}$/.test(pin)) throw new Error('PIN must be 4 digits.');
+  const { data, error } = await sb.rpc(fn, { p_username: normalizeUsername(username), p_pin: pin });
   if (error) throw error;
-  if (!data) throw new Error(`No user named “${user}”.`);
+  const res = (data ?? {}) as AuthResult;
+  if (res.error || !res.username || !res.token) throw new Error(res.error ?? 'Sign-in failed.');
+  await startSession(res.username, res.token);
+}
+
+async function startSession(user: string, token: string) {
   // Local data from a different account must not be uploaded into this one.
   // (owner === null means it predates accounts on this device, so it is kept and uploaded.)
   setState((s) => {
@@ -115,6 +140,7 @@ export async function signIn(username: string) {
       ...s,
       ...(switching ? { flights: {}, trips: {}, dirty: { flights: [], trips: [] } } : {}),
       owner: user,
+      session: token,
       lastPull: null,
       settings: { ...s.settings, username: user },
     };
@@ -123,8 +149,16 @@ export async function signIn(username: string) {
   await syncNow();
 }
 
+/** Sign in with username + 4-digit PIN. The session is remembered, so the PIN is only asked for here. */
+export const signIn = (username: string, pin: string) => authRpc('sign_in', username, pin);
+
+/** Create a new account with a 4-digit PIN and sign in to it. */
+export const createAccount = (username: string, pin: string) => authRpc('create_account', username, pin);
+
 export async function signOut() {
   await syncNow(); // push any last edits before letting go of the account
-  setState((s) => ({ ...s, lastPull: null, settings: { ...s.settings, username: '' } }));
+  const token = getState().session;
+  if (token) { try { await supabase()?.rpc('sign_out', { p_token: token }); } catch { /* offline: the token just stays unused */ } }
+  setState((s) => ({ ...s, session: null, lastPull: null, settings: { ...s.settings, username: '' } }));
   setSync({ status: supabase() ? 'signed-out' : 'off', user: null, message: null });
 }

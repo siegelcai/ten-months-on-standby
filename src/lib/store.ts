@@ -5,7 +5,7 @@ import type { Units } from './format';
 export interface Settings {
   units: Units;
   homeAirport: string;
-  /** Cloud sync account (lowercase). Empty = signed out. */
+  /** Cloud sync account (lowercase). Empty = signed out. Kept while the session has expired, to prefill sign-in. */
   username: string;
 }
 
@@ -23,6 +23,8 @@ interface State {
   lastPull: string | null;
   /** Account the local flights/trips belong to (null = never signed in; data predates accounts). */
   owner: string | null;
+  /** Server session token from sign_in/create_account; sent as the x-session header. null = needs the PIN. */
+  session: string | null;
   settings: Settings;
   sync: SyncState;
 }
@@ -34,6 +36,7 @@ const defaults: State = {
   dirty: { flights: [], trips: [] },
   lastPull: null,
   owner: null,
+  session: null,
   settings: { units: 'km', homeAirport: 'YYZ', username: '' },
   sync: { status: 'off' },
 };

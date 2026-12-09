@@ -16,19 +16,15 @@ Every push to `main` deploys to GitHub Pages through `.github/workflows/deploy.y
 
 ## Accounts and shared config
 
-Sign-in is just a username (**Settings → Cloud sync**). There are no per-device keys to paste: the Supabase URL and publishable key are baked into the build from [`.env`](.env.example), and the AeroDataBox key lives server-side in a Supabase Edge Function.
+Anyone with the link can make their own account: **Settings → Cloud sync → Create account** asks for a username and a 4-digit PIN. The app remembers the session, so the PIN is only asked for when you sign in on a new device or after signing out.
 
-To add a person, run this in the Supabase SQL Editor:
+Each account's flights and trips are private. The app sends its session token with every request, and row-level security only returns or accepts rows that belong to that user. After 5 wrong PINs the account locks for 15 minutes, and the lock doubles with each further 5 misses (up to 16 h).
 
-```sql
-insert into public.users (username) values ('alex');
-```
-
-Anyone who knows a username can view and edit that user's flights. There is no password.
+There are no per-device keys to paste: the Supabase URL and publishable key are baked into the build from [`.env`](.env.example), and the AeroDataBox key lives server-side in a Supabase Edge Function.
 
 ### One-time backend setup
 
-1. Create a free project at supabase.com and run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor. If you are upgrading from email logins, run [`supabase/migrate-to-usernames.sql`](supabase/migrate-to-usernames.sql) instead. It keeps all existing data.
+1. Create a free project at supabase.com and run [`supabase/schema.sql`](supabase/schema.sql), then [`supabase/migrate-to-pins.sql`](supabase/migrate-to-pins.sql), in the SQL Editor. If you are upgrading from email logins, run [`supabase/migrate-to-usernames.sql`](supabase/migrate-to-usernames.sql) first instead of `schema.sql`. Both upgrades keep all existing data. Accounts made before PINs choose their PIN on their first sign-in.
 2. Put the Project URL and **publishable** key in `.env` (see `.env.example`). Both are public by design.
 3. Deploy the flight lookup proxy with your RapidAPI key (subscribe to **AeroDataBox** on rapidapi.com; the free Basic tier is enough):
 

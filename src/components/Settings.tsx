@@ -1,29 +1,50 @@
 import { useRef, useState } from 'react';
 import Sheet from './Sheet';
 import { exportJSON, importJSON, liveFlights, liveTrips, updateSettings, useStore } from '../lib/store';
-import { signIn, signOut, syncNow } from '../lib/sync';
+import { createAccount, signIn, signOut, syncNow } from '../lib/sync';
 import { airport } from '../lib/airports';
 import { todayISO } from '../lib/format';
 import './passport.css';
 
+const digits = (v: string) => v.replace(/\D/g, '').slice(0, 4);
+
 function SyncPanel() {
   const sync = useStore((s) => s.sync);
-  const [username, setUsername] = useState('');
+  const lastUser = useStore((s) => s.settings.username);
+  const [mode, setMode] = useState<'in' | 'new'>('in');
+  const [username, setUsername] = useState(lastUser);
+  const [pin, setPin] = useState('');
+  const [pin2, setPin2] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const creating = mode === 'new';
+  const ready = !!username.trim() && pin.length === 4 && (!creating || pin2.length === 4);
 
-  async function login(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (creating && pin !== pin2) { setMsg('The PINs don’t match.'); return; }
     setBusy(true); setMsg(null);
-    try { await signIn(username); setUsername(''); }
-    catch (err) { setMsg(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err)); }
-    finally { setBusy(false); }
+    try {
+      await (creating ? createAccount : signIn)(username, pin);
+      setPin(''); setPin2('');
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
+      setPin(''); setPin2('');
+    } finally { setBusy(false); }
   }
+
+  // A masked text field, not type="password": iOS would otherwise offer a "Strong Password" that a PIN can't use.
+  const pinInput = (value: string, set: (v: string) => void, label: string) => (
+    <div className="field"><label>{label}</label>
+      <input className="input pin" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="off"
+        autoCorrect="off" spellCheck={false} enterKeyHint="go" value={value} onChange={(e) => set(digits(e.target.value))} />
+    </div>
+  );
 
   const dot = sync.status === 'idle' ? 'ok' : sync.status === 'syncing' ? 'busy' : sync.status === 'error' ? 'err' : '';
   const statusText = {
     off: 'Cloud sync isn’t set up in this build. Your data is stored on this device only.',
-    'signed-out': 'Sign in with your username to sync across devices.',
+    'signed-out': sync.message ?? 'Sign in or create an account to back up and sync your flights.',
     idle: `Synced${sync.lastSync ? ` · ${new Date(sync.lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`,
     syncing: 'Syncing…',
     error: `Sync error: ${sync.message ?? 'unknown'}`,
@@ -35,12 +56,21 @@ function SyncPanel() {
       <div className="set-status"><span className={`set-dot ${dot}`} /><span className={sync.status === 'error' ? '' : 'muted'} style={sync.status === 'error' ? { color: 'var(--bad)' } : undefined}>{statusText}</span></div>
 
       {sync.status === 'signed-out' && (
-        <form className="stack" onSubmit={(e) => void login(e)}>
+        <form className="stack" onSubmit={(e) => void submit(e)}>
+          <div className="seg">
+            <button type="button" aria-pressed={!creating} onClick={() => { setMode('in'); setMsg(null); }}>Sign in</button>
+            <button type="button" aria-pressed={creating} onClick={() => { setMode('new'); setMsg(null); }}>Create account</button>
+          </div>
           <div className="field"><label>Username</label>
             <input className="input" type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              enterKeyHint="go" value={username} onChange={(e) => setUsername(e.target.value)} />
+              enterKeyHint="next" value={username} onChange={(e) => setUsername(e.target.value)} />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={busy || !username.trim()}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          {pinInput(pin, setPin, creating ? 'Choose a 4-digit PIN' : 'PIN')}
+          {creating && pinInput(pin2, setPin2, 'Confirm PIN')}
+          <button className="btn btn-primary" type="submit" disabled={busy || !ready}>
+            {busy ? (creating ? 'Creating…' : 'Signing in…') : creating ? 'Create account' : 'Sign in'}
+          </button>
+          {creating && <div className="faint" style={{ fontSize: 12, paddingLeft: 4 }}>You’ll stay signed in on this device. The PIN is only asked for when you sign in again.</div>}
         </form>
       )}
 

@@ -1,8 +1,8 @@
--- Fresh install: Supabase Dashboard → SQL Editor → New query → paste → Run.
--- (Upgrading a project that used email logins? Run migrate-to-usernames.sql instead.)
+-- Fresh install: Supabase Dashboard → SQL Editor → New query → paste → Run,
+-- then run migrate-to-pins.sql the same way (accounts, PINs, sessions and the privacy rules).
+-- (Upgrading a project that used email logins? Run migrate-to-usernames.sql, then migrate-to-pins.sql.)
 --
--- Sign-in is just a username. To add a person:
---   insert into public.users (username) values ('alex');
+-- People create their own accounts in the app (Settings → Cloud sync → Create account).
 
 create table if not exists public.users (
   username text primary key check (username ~ '^[a-z0-9_.-]{1,32}$'),
@@ -28,12 +28,3 @@ create index if not exists trips_username on public.trips (username);
 alter table public.users enable row level security;
 alter table public.flights enable row level security;
 alter table public.trips enable row level security;
-
--- The app can look users up but not create them (do that here, in SQL).
-drop policy if exists "app reads users" on public.users;
-create policy "app reads users" on public.users for select to anon, authenticated using (true);
--- Flights/trips are scoped by username in the app; the foreign key limits them to known users.
-drop policy if exists "app flights" on public.flights;
-create policy "app flights" on public.flights for all to anon, authenticated using (true) with check (true);
-drop policy if exists "app trips" on public.trips;
-create policy "app trips" on public.trips for all to anon, authenticated using (true) with check (true);
