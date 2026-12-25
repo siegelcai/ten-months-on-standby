@@ -5,7 +5,12 @@ import { estimateMinutes } from './geo';
 import type { Flight } from './types';
 
 countries.registerLocale(en);
-export const countryName = (a2: string) => countries.getName(a2, 'en', { select: 'alias' }) ?? a2;
+/** Everyday names where the ISO one is formal or inverted ("Korea, Republic of"). */
+const SHORT_NAMES: Record<string, string> = {
+  KR: 'South Korea', LA: 'Laos', MD: 'Moldova', FM: 'Micronesia', VG: 'British Virgin Islands', VI: 'US Virgin Islands',
+  BQ: 'Caribbean Netherlands', SX: 'Sint Maarten', MF: 'Saint Martin', FK: 'Falkland Islands',
+};
+export const countryName = (a2: string) => SHORT_NAMES[a2] ?? countries.getName(a2, 'en', { select: 'alias' }) ?? a2;
 export const alpha2ToNumeric = (a2: string) => countries.alpha2ToNumeric(a2) ?? '';
 export const numericToAlpha2 = (n: string) => countries.numericToAlpha2(n) ?? '';
 export const flagEmoji = (a2: string) =>
@@ -21,6 +26,34 @@ const tally = (keys: string[]): Counted[] => {
   for (const k of keys) if (k) m.set(k, (m.get(k) ?? 0) + 1);
   return [...m].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
 };
+
+export interface CountryVisit {
+  code: string; // alpha-2
+  flights: Flight[]; // newest first; a domestic flight counts once
+  airports: Counted[];
+  first: string; // YYYY-MM-DD
+  last: string;
+}
+/** Every country flown to or from, most flights first. */
+export function countryVisits(all: Flight[]): CountryVisit[] {
+  const m = new Map<string, { flights: Flight[]; airports: string[] }>();
+  for (const f of flown(all)) {
+    for (const iata of [f.from, f.to]) {
+      const code = airport(iata)?.country;
+      if (!code) continue;
+      const e = m.get(code) ?? { flights: [], airports: [] };
+      if (!e.flights.includes(f)) e.flights.push(f);
+      e.airports.push(iata);
+      m.set(code, e);
+    }
+  }
+  return [...m]
+    .map(([code, e]) => {
+      const flights = e.flights.sort((a, b) => b.date.localeCompare(a.date));
+      return { code, flights, airports: tally(e.airports), first: flights[flights.length - 1].date, last: flights[0].date };
+    })
+    .sort((a, b) => b.flights.length - a.flights.length || countryName(a.code).localeCompare(countryName(b.code)));
+}
 
 export interface Stats {
   flights: number;

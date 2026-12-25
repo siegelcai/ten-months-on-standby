@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { GearIcon, PlaneIcon } from './icons';
 import CountryMap from './CountryMap';
+import FlagWall from './FlagWall';
 import { liveFlights, useStore } from '../lib/store';
 import { openModal } from '../lib/nav';
-import { computeStats, countryName, flagEmoji, type Counted } from '../lib/stats';
+import { computeStats, countryVisits, flagEmoji, type Counted } from '../lib/stats';
 import { computeBadges, type Badge } from '../lib/badges';
-import { dist, hours, prettyDate, type Units } from '../lib/format';
+import { dist, prettyDate, type Units } from '../lib/format';
 import { EARTH_CIRCUMFERENCE_KM, MOON_KM } from '../lib/geo';
 import { airport } from '../lib/airports';
 import type { Flight } from '../lib/types';
@@ -40,13 +41,8 @@ function Guilloche() {
   );
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
-  return (
-    <div className="card stat">
-      <div className="label">{label}</div>
-      <div><span className="value">{value}</span>{unit && <span className="unit">{unit}</span>}</div>
-    </div>
-  );
+function Fact({ label, value }: { label: string; value: string }) {
+  return <div><div className="v num">{value}</div><div className="l">{label}</div></div>;
 }
 
 function Ranked({ title, items, render }: { title: string; items: Counted[]; render: (c: Counted) => React.ReactNode }) {
@@ -114,7 +110,8 @@ export default function PassportScreen() {
   const s = useMemo(() => (year === 'all' ? allStats : computeStats(flights)), [flights, allStats, year]);
   const badges = useMemo(() => computeBadges(flights, s), [flights, s]);
   const frames = useMemo(() => airframes(flights), [flights]);
-  const visited = useMemo(() => s.countries.map((c) => c.key), [s]);
+  const visits = useMemo(() => countryVisits(flights), [flights]);
+  const visited = useMemo(() => visits.map((c) => c.code), [visits]);
   const earned = badges.filter((b) => b.earned).length;
   const sortedBadges = useMemo(() => [...badges].sort((a, b) => Number(b.earned) - Number(a.earned) || b.progress - a.progress), [badges]);
   const opened = badges.find((b) => b.id === openBadge);
@@ -174,32 +171,28 @@ export default function PassportScreen() {
         </div>
       )}
 
-      <div className="section-title">Stats</div>
-      <div className="stat-grid">
-        <Stat label="Flights" value={s.flights.toLocaleString()} />
-        <Stat label="Time in air" value={hours(s.minutes)} />
-        <Stat label="Airports" value={String(s.airports.length)} />
-        <Stat label="Airlines" value={String(s.airlines.length)} />
-        <Stat label="Countries" value={String(s.countries.length)} />
-        <Stat label="Aircraft types" value={String(s.aircraft.length)} />
-        <Stat label="FINs flown" value={String(frames.filter((a) => a.fin).length)} />
-        <Stat label="Repeat aircraft" value={String(frames.filter((a) => a.flights.length > 1).length)} />
-        {s.clearRate !== null && <Stat label="Standby clear rate" value={String(Math.round(s.clearRate * 100))} unit="%" />}
-        {s.clearRate !== null && <Stat label="Bumps" value={String(s.bumped)} />}
-      </div>
+      {visits.length > 0 && (
+        <>
+          <div className="flag-head">
+            <h2>{visits.length} {visits.length === 1 ? 'country' : 'countries'}</h2>
+            <span className="muted num" style={{ fontSize: 13 }}>{((visits.length / 195) * 100).toFixed(1)}% of the world</span>
+          </div>
+          <FlagWall key={year} visits={visits} />
+          <div className="card pp-map-card"><CountryMap visited={visited} /></div>
+        </>
+      )}
 
-      <div className="section-title">Countries</div>
-      <div className="card pp-map-card">
-        <div className="pp-map-head">
-          <span><span className="num" style={{ fontSize: 22, fontWeight: 800 }}>{visited.length}</span> <span className="muted">of 195 countries</span></span>
-          <span className="faint num" style={{ fontSize: 13 }}>{((visited.length / 195) * 100).toFixed(1)}% of the world</span>
-        </div>
-        <CountryMap visited={visited} />
-        <div className="pp-chips">
-          {s.countries.map((c) => (
-            <span className="chip" key={c.key}>{flagEmoji(c.key)} {countryName(c.key)}<b>{c.count}</b></span>
-          ))}
-        </div>
+      <div className="section-title">Stats</div>
+      <div className="facts">
+        <Fact label="Flights" value={s.flights.toLocaleString()} />
+        <Fact label="In the air" value={`${Math.round(s.minutes / 60).toLocaleString()}h`} />
+        <Fact label="Airports" value={String(s.airports.length)} />
+        <Fact label="Airlines" value={String(s.airlines.length)} />
+        <Fact label="Aircraft types" value={String(s.aircraft.length)} />
+        <Fact label="FINs flown" value={String(frames.filter((a) => a.fin).length)} />
+        <Fact label="Repeat aircraft" value={String(frames.filter((a) => a.flights.length > 1).length)} />
+        <Fact label="Clear rate" value={s.clearRate === null ? '—' : `${Math.round(s.clearRate * 100)}%`} />
+        <Fact label="Bumps" value={String(s.bumped)} />
       </div>
 
       {(s.longest || s.shortest) && (

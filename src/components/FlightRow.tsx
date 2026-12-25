@@ -1,7 +1,7 @@
 import { airport } from '../lib/airports';
 import { dist, hours, todayISO } from '../lib/format';
 import { openModal } from '../lib/nav';
-import { minutesOf } from '../lib/stats';
+import { flagEmoji, minutesOf } from '../lib/stats';
 import { useStore } from '../lib/store';
 import type { Flight } from '../lib/types';
 import './flights.css';
@@ -24,7 +24,7 @@ export default function FlightRow({ f }: { f: Flight }) {
     <button className={`fr${f.planned ? ' planned' : f.outcome === 'bumped' ? ' dim' : ''}`} onClick={() => openModal({ type: 'flight', id: f.id })}>
       <div className="fr-date"><div className="d">{d}</div><div className="m">{month}</div></div>
       <div style={{ minWidth: 0 }}>
-        <div className="fr-route"><span className="code">{f.from}</span><span className="arrow">✈︎</span><span className="code">{f.to}</span></div>
+        <div className="fr-route"><span className="code">{f.from}</span><span className="arrow">✈︎</span><span className="code">{f.to}</span>{b && <span className="fr-flag" aria-hidden>{flagEmoji(b.country)}</span>}</div>
         <div className="fr-sub">{a?.city ?? f.from} → {b?.city ?? f.to}</div>
         <div className="fr-sub faint">{f.flightNumber}{f.airline ? ` · ${f.airline}` : ''}</div>
       </div>

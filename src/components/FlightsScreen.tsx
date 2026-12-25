@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { dist, hours, prettyDate, uid } from '../lib/format';
 import { openModal } from '../lib/nav';
-import { clearRateBy, hourBucket, minutesOf, type ClearRow } from '../lib/stats';
+import { clearRateBy, countryVisits, flagEmoji, hourBucket, minutesOf, type ClearRow } from '../lib/stats';
 import { allFlights, liveFlights, liveTrips, plannedFlights, saveTrip, useStore } from '../lib/store';
 import type { Flight, Trip } from '../lib/types';
 import FlightRow from './FlightRow';
@@ -130,6 +130,7 @@ function TripList({ flights }: { flights: Flight[] }) {
                 <div style={{ fontSize: 19, fontWeight: 700 }}>{t.name}</div>
                 <span className="faint chev" />
               </div>
+              {flown.length > 0 && <div className="trip-flags" aria-hidden>{countryVisits(flown).map((c) => <span key={c.code}>{flagEmoji(c.code)}</span>)}</div>}
               <div className="code" style={{ fontSize: 15, color: 'var(--accent)', margin: '6px 0' }}>{routeChain(legs)}</div>
               <div className="muted" style={{ fontSize: 13 }}>
                 {legs.length ? `${prettyDate(legs[0].date, { month: 'short', day: 'numeric' })} – ${prettyDate(legs[legs.length - 1].date)}` : 'No legs yet'}

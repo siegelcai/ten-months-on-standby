@@ -1,6 +1,6 @@
 /* ---------- Passport cover hero ---------- */
 .pp-cover {
-  position: relative; overflow: hidden; border-radius: 22px; padding: 20px 20px 18px;
+  position: relative; overflow: hidden; border-radius: 22px; padding: 16px 18px 14px;
   background:
     radial-gradient(120% 90% at 100% 0%, rgba(255, 181, 71, 0.18) 0%, transparent 55%),
     radial-gradient(100% 80% at 0% 100%, rgba(255, 107, 139, 0.16) 0%, transparent 60%),
@@ -21,7 +21,7 @@
   box-shadow: inset 0 0 8px rgba(255, 181, 71, 0.25);
 }
 .pp-emblem .seal svg { width: 20px; height: 20px; }
-.pp-dist { margin-top: 22px; }
+.pp-dist { margin-top: 10px; }
 .pp-dist .big-num {
   font-size: 56px;
   background: linear-gradient(180deg, #fff 0%, #ffe2b8 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -29,11 +29,11 @@
 }
 .pp-dist .unit { font-family: var(--font-round); font-size: 20px; font-weight: 700; color: rgba(255, 220, 170, 0.75); margin-left: 6px; }
 .pp-dist .cap { font-size: 12px; color: var(--text-2); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 6px; }
-.pp-compare { display: flex; gap: 10px; margin-top: 16px; }
-.pp-compare > div { flex: 1; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 10px 12px; }
+.pp-compare { display: flex; gap: 18px; margin-top: 12px; }
+.pp-compare > div { min-width: 0; }
 .pp-compare .v { font-family: var(--font-round); font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
 .pp-compare .l { font-size: 12px; color: var(--text-2); }
-.pp-mrz { margin-top: 16px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.28); white-space: nowrap; overflow: hidden; }
+.pp-mrz { margin-top: 12px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.28); white-space: nowrap; overflow: hidden; }
 
 .pp-years { display: flex; gap: 6px; overflow-x: auto; margin: 14px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
 .pp-years::-webkit-scrollbar { display: none; }
@@ -45,11 +45,7 @@
 
 /* ---------- Countries ---------- */
 .country-map { display: block; width: 100%; height: auto; }
-.pp-map-card { padding: 12px 10px 14px; }
-.pp-map-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 6px 8px; }
-.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.pp-chips .chip { font-size: 13px; padding: 5px 10px; color: var(--text); }
-.pp-chips .chip b { color: var(--text-3); font-weight: 600; margin-left: 2px; }
+.pp-map-card { margin-top: 18px; padding: 12px 10px; }
 
 /* ---------- Ranked lists ---------- */
 .pp-rank .row { flex-wrap: wrap; row-gap: 6px; }

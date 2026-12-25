@@ -7,11 +7,12 @@ import world from 'world-atlas/countries-110m.json';
 import { airport } from '../lib/airports';
 import { clearFocus, openModal, useNav } from '../lib/nav';
 import { liveFlights, plannedFlights, useStore } from '../lib/store';
-import { computeStats, flown, numericToAlpha2 } from '../lib/stats';
+import { computeStats, countryName, countryVisits, flagEmoji, flown, numericToAlpha2 } from '../lib/stats';
 import { dist, prettyDate } from '../lib/format';
 import type { Flight } from '../lib/types';
 import { statusChip } from './FlightRow';
 import './globe.css';
+import './countries.css';
 
 interface Arc { key: string; planned: boolean; flight: Flight; startLat: number; startLng: number; endLat: number; endLng: number; count: number; km: number }
 interface Pt { iata: string; lat: number; lng: number; visits: number; planned: boolean }
@@ -50,6 +51,7 @@ export default function GlobeScreen({ active }: { active: boolean }) {
 
   const done = useMemo(() => flown(flights), [flights]);
   const stats = useMemo(() => computeStats(flights), [flights]);
+  const countries = useMemo(() => countryVisits(flights), [flights]);
 
   const { arcs, points, visited, upcomingCountries } = useMemo(() => {
     const routes = new Map<string, Arc>();
@@ -232,10 +234,17 @@ export default function GlobeScreen({ active }: { active: boolean }) {
           <span className="globe-kicker">Standby Passport</span>
           <span className="globe-total num">{dist(stats.km, units, true)}<small>{units}</small></span>
         </div>
+        {countries.length > 0 && (
+          <div className="flag-strip">
+            {countries.map((c) => (
+              <button key={c.code} aria-label={countryName(c.code)} onClick={() => openModal({ type: 'country', code: c.code })}>{flagEmoji(c.code)}</button>
+            ))}
+          </div>
+        )}
         <div className="globe-pills">
-          <span><b className="num">{stats.flights}</b> flights</span>
-          <span><b className="num">{stats.airports.length}</b> airports</span>
-          <span><b className="num">{stats.countries.length}</b> countries</span>
+          <span><b className="num">{stats.flights}</b> flight{stats.flights === 1 ? '' : 's'}</span>
+          <span><b className="num">{stats.airports.length}</b> airport{stats.airports.length === 1 ? '' : 's'}</span>
+          <span><b className="num">{stats.countries.length}</b> {stats.countries.length === 1 ? 'country' : 'countries'}</span>
           {stats.clearRate != null && <span><b className="num">{Math.round(stats.clearRate * 100)}%</b> cleared</span>}
           {planned.length > 0 && <span className="pill-planned"><b className="num">{planned.length}</b> planned</span>}
         </div>
@@ -264,8 +273,8 @@ export default function GlobeScreen({ active }: { active: boolean }) {
                 <span className="code gcard-code">{f.to}</span>
               </div>
               <div className="gcard-row gcard-sub">
-                <span>{a?.city ?? ''}</span>
-                <span>{b?.city ?? ''}</span>
+                <span>{a ? `${flagEmoji(a.country)} ${a.city}` : ''}</span>
+                <span>{b ? `${flagEmoji(b.country)} ${b.city}` : ''}</span>
               </div>
               <div className="gcard-row gcard-meta">
                 <span>{prettyDate(f.date, { month: 'short', day: 'numeric', year: '2-digit' })} · {f.flightNumber}</span>
