@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { getState, onLocalChange, setState, setSync } from './store';
+import { foldCountries, getState, onLocalChange, setState, setSync } from './store';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, cloudConfigured } from '../config';
 import type { Flight, Trip, VisitedCountry } from './types';
 
@@ -90,7 +90,7 @@ export async function syncNow() {
           const remoteTime = Date.parse(r.updated_at);
           if (!local || Date.parse(local.updatedAt) < remoteTime) next[r.id] = { ...r.data, updatedAt: r.updated_at, deleted: r.deleted };
         }
-        return { ...st, [table]: next };
+        return { ...st, [table]: table === 'countries' ? foldCountries(next as Record<string, VisitedCountry>) : next };
       });
 
       // 3. Upload anything the server is missing or has an older copy of.

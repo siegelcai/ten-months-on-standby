@@ -1,10 +1,8 @@
 import { geoAlbersUsa, geoConicConformal, geoNaturalEarth1, geoPath, type GeoProjection } from 'd3-geo';
 import type { Feature, FeatureCollection, Geometry, MultiPolygon, Polygon, Position } from 'geojson';
-import { feature } from 'topojson-client';
-import type { GeometryCollection, Topology } from 'topojson-specification';
 import world from 'world-atlas/countries-50m.json';
 import regions from '../data/regions.json';
-import { numericToAlpha2 } from './stats';
+import { countryFeatures } from './worldGeo';
 
 export type MapView = 'countries' | 'states' | 'provinces';
 /** One place, projected into map units (the map is WIDTH units wide). */
@@ -19,9 +17,6 @@ export interface MapShape {
 export interface MapData { width: number; height: number; shapes: MapShape[] }
 
 export const WIDTH = 1000;
-
-/** Areas without an ISO number in world-atlas, filed under the place that covers them in the checklist. */
-const BY_NAME: Record<string, string> = { Kosovo: 'XK', Somaliland: 'SO', 'N. Cyprus': 'CY' };
 
 /** world-atlas draws these as part of the parent country: [parent, code, west, south, east, north]. */
 const SPLIT: [string, string, number, number, number, number][] = [
@@ -38,11 +33,10 @@ const polygons = (g: Geometry | null): Position[][][] =>
   g?.type === 'Polygon' ? [(g as Polygon).coordinates] : g?.type === 'MultiPolygon' ? (g as MultiPolygon).coordinates : [];
 
 function worldPolygons(): Map<string, Position[][][]> {
-  const topo = world as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>;
   const out = new Map<string, Position[][][]>();
   const add = (code: string, p: Position[][]) => { const l = out.get(code); if (l) l.push(p); else out.set(code, [p]); };
-  for (const f of feature(topo, topo.objects.countries).features) {
-    const code = BY_NAME[f.properties.name] ?? (f.id ? numericToAlpha2(String(f.id).padStart(3, '0')) : '');
+  for (const f of countryFeatures(world)) {
+    const { code } = f.properties;
     if (!code) continue;
     const splits = SPLIT.filter((s) => s[0] === code);
     for (const p of polygons(f.geometry)) {

@@ -1,6 +1,7 @@
 import countries from 'i18n-iso-countries';
 import en from 'i18n-iso-countries/langs/en.json';
 import { airport } from './airports';
+import { appCountry } from './countryCodes';
 import { estimateMinutes } from './geo';
 import type { Flight } from './types';
 
@@ -13,7 +14,7 @@ const SHORT_NAMES: Record<string, string> = {
 };
 export const countryName = (a2: string) => SHORT_NAMES[a2] ?? countries.getName(a2, 'en', { select: 'alias' }) ?? a2;
 export const alpha2ToNumeric = (a2: string) => countries.alpha2ToNumeric(a2) ?? '';
-export const numericToAlpha2 = (n: string) => countries.numericToAlpha2(n) ?? '';
+export const numericToAlpha2 = (n: string) => appCountry(countries.numericToAlpha2(n) ?? '');
 export const flagEmoji = (a2: string) =>
   a2.length === 2 ? String.fromCodePoint(...[...a2.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '';
 

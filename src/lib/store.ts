@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Flight, Trip, VisitedCountry } from './types';
 import type { Units } from './format';
+import { appCountry } from './countryCodes';
 import { isPlace } from './world';
 
 export interface Settings {
@@ -47,13 +48,27 @@ const defaults: State = {
   sync: { status: 'off' },
 };
 
+/** Move marks saved under a code the app now treats as part of another country onto that country. */
+export function foldCountries(countries: Record<string, VisitedCountry>): Record<string, VisitedCountry> {
+  let out = countries;
+  for (const c of Object.values(countries)) {
+    const id = appCountry(c.id);
+    if (id === c.id || c.deleted) continue;
+    const at = new Date().toISOString();
+    const target = out[id];
+    out = { ...out, [c.id]: { ...c, deleted: true, updatedAt: at } };
+    if (!target || target.deleted) out[id] = { id, year: c.year ?? null, updatedAt: at };
+  }
+  return out;
+}
+
 function load(): State {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (s) {
       // Drop per-device keys from before config was shared.
       const { units, homeAirport, username } = { ...defaults.settings, ...s.settings } as Settings;
-      return { ...defaults, ...s, dirty: { ...defaults.dirty, ...s.dirty }, settings: { units, homeAirport, username }, sync: { status: 'off' } };
+      return { ...defaults, ...s, countries: foldCountries(s.countries ?? {}), dirty: { ...defaults.dirty, ...s.dirty }, settings: { units, homeAirport, username }, sync: { status: 'off' } };
     }
   } catch { /* ignore corrupted storage */ }
   return defaults;
@@ -180,6 +195,7 @@ export function importJSON(text: string): { flights: number; countries: number }
   for (const t of data.trips ?? []) if (t.id && t.name) saveTrip(t);
   for (const f of data.flights ?? []) if (f.id && f.from && f.to) { saveFlight(f); n++; }
   let c = 0;
-  for (const v of data.countries ?? []) if (isPlace(v.id)) { saveCountry(v); if (!v.deleted) c++; }
+  for (const v of data.countries ?? []) if (isPlace(appCountry(v.id))) { saveCountry(v); if (!v.deleted) c++; }
+  setState((s) => ({ ...s, countries: foldCountries(s.countries) }), { local: true });
   return { flights: n, countries: c };
 }

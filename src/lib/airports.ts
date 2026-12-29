@@ -1,10 +1,11 @@
 import raw from '../data/airports.json';
+import { appCountry } from './countryCodes';
 import type { Airport } from './types';
 
 type Row = [string, string, string, string, string, number, number, number];
 
 export const AIRPORTS: Airport[] = (raw as Row[]).map(([iata, icao, name, city, country, lat, lon, size]) => ({
-  iata, icao, name, city, country, lat, lon, size,
+  iata, icao, name, city, country: appCountry(country), lat, lon, size,
 }));
 
 const byIata = new Map(AIRPORTS.map((a) => [a.iata, a]));

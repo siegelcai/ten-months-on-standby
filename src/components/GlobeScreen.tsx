@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Globe, { type GlobeInstance } from 'globe.gl';
 import { MeshPhongMaterial, Color } from 'three';
-import { feature } from 'topojson-client';
-import type { Topology, GeometryCollection } from 'topojson-specification';
 import world from 'world-atlas/countries-110m.json';
 import { airport } from '../lib/airports';
 import { clearFocus, openModal, useNav } from '../lib/nav';
 import { liveFlights, plannedFlights, useStore } from '../lib/store';
-import { computeStats, countryName, countryVisits, flagEmoji, flown, numericToAlpha2 } from '../lib/stats';
+import { computeStats, countryName, countryVisits, flagEmoji, flown } from '../lib/stats';
+import { countryFeatures, type CountryFeature } from '../lib/worldGeo';
 import { dist, prettyDate } from '../lib/format';
 import type { Flight } from '../lib/types';
 import { statusChip } from './FlightRow';
@@ -17,10 +16,7 @@ import './countries.css';
 interface Arc { key: string; planned: boolean; flight: Flight; startLat: number; startLng: number; endLat: number; endLng: number; count: number; km: number }
 interface Pt { iata: string; lat: number; lng: number; visits: number; planned: boolean }
 
-const countriesGeo = feature(
-  world as unknown as Topology,
-  (world as unknown as Topology).objects.countries as GeometryCollection,
-).features;
+const countriesGeo = countryFeatures(world);
 
 const AMBER = '#ffb547';
 const CORAL = '#ff6b8b';
@@ -169,8 +165,7 @@ export default function GlobeScreen({ active }: { active: boolean }) {
     const g = globe.current;
     if (!g) return;
     g.polygonCapColor((d: object) => {
-      const id = String((d as { id?: string | number }).id ?? '').padStart(3, '0');
-      const a2 = numericToAlpha2(id);
+      const a2 = (d as CountryFeature).properties.code;
       return visited.has(a2) ? 'rgba(255,181,71,0.20)' : upcomingCountries.has(a2) ? 'rgba(169,139,255,0.14)' : 'rgba(120,150,210,0.07)';
     });
     g.arcsData(arcs)

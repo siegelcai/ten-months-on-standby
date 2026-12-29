@@ -289,6 +289,22 @@ describe('sync', () => {
     expect(years().JP).toBeNull();
   });
 
+  it('moves a Palestine mark, local or synced, onto Israel without overriding an existing one', async () => {
+    const row = (id: string, year: number) => server.countries.set(`me/${id}`, { id, username: 'me', data: { id, year }, updated_at: '2026-12-01T00:00:00+00:00', deleted: false });
+    row('PS', 2010);
+    const d = await device({});
+    await d.sync.syncNow();
+    expect(d.store.visitedCountries()).toEqual(['IL']);
+    expect(d.store.getState().countries.IL.year).toBe(2010);
+    expect(server.countries.get('me/PS')?.deleted).toBe(true);
+    expect(server.countries.get('me/IL')?.deleted).toBe(false);
+    d.store.setVisited('IL', false);
+    await d.sync.syncNow();
+    expect(d.store.visitedCountries()).toEqual([]); // and it stays removed
+
+    expect(d.store.foldCountries({ PS: { id: 'PS', year: 2010, updatedAt: '' }, IL: { id: 'IL', year: 2020, updatedAt: '' } }).IL.year).toBe(2020);
+  });
+
   it('lets two accounts mark the same country', async () => {
     const d = await device({});
     await d.sync.signIn('me', '1111');

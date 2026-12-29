@@ -1,8 +1,6 @@
 import { useMemo } from 'react';
-import { feature } from 'topojson-client';
-import type { Topology, GeometryCollection } from 'topojson-specification';
 import world from 'world-atlas/countries-110m.json';
-import { numericToAlpha2 } from '../lib/stats';
+import { countryFeatures } from '../lib/worldGeo';
 
 type Ring = number[][];
 interface Shape { a2: string; d: string }
@@ -24,15 +22,10 @@ function ringPath(r: Ring): string {
 let cache: Shape[] | null = null;
 function shapes(): Shape[] {
   if (cache) return cache;
-  const topo = world as unknown as Topology<{ countries: GeometryCollection }>;
-  const fc = feature(topo, topo.objects.countries);
-  cache = fc.features.map((f) => {
+  cache = countryFeatures(world).map((f) => {
     const g = f.geometry;
     const polys: Ring[][] = g?.type === 'Polygon' ? [g.coordinates as Ring[]] : g?.type === 'MultiPolygon' ? (g.coordinates as Ring[][]) : [];
-    const id = String(f.id ?? '').padStart(3, '0');
-    // Kosovo has no numeric ISO code in world-atlas.
-    const a2 = (f.properties as { name?: string } | null)?.name === 'Kosovo' ? 'XK' : numericToAlpha2(id);
-    return { a2, d: polys.map((p) => p.map(ringPath).join('')).join('') };
+    return { a2: f.properties.code, d: polys.map((p) => p.map(ringPath).join('')).join('') };
   });
   return cache;
 }
