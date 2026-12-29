@@ -66,8 +66,19 @@ const flight = (id: string, updatedAt: string): Flight => ({
   outcome: 'cleared', distanceKm: 5700, updatedAt,
 });
 
+/** Pending auto-push timers. Every "device" shares one localStorage here, so a closed device's late push would overwrite the next one's data. */
+const timers = new Set<ReturnType<typeof setTimeout>>();
+const realSetTimeout = globalThis.setTimeout;
+vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+  const t = realSetTimeout(fn, ms);
+  timers.add(t);
+  return t;
+}) as unknown as typeof window.setTimeout);
+const closeDevice = () => { timers.forEach((t) => clearTimeout(t)); timers.clear(); };
+
 /** Each "device" gets its own localStorage and a fresh copy of the store + sync modules. */
 async function device(storage: Record<string, string>) {
+  closeDevice();
   localStorage.clear();
   for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
   vi.resetModules();
@@ -267,7 +278,7 @@ describe('sync', () => {
     await d.sync.syncNow();
     const years = () => Object.fromEntries(Object.values(d.store.getState().countries).map((c) => [c.id, c.year]));
     expect(years()).toEqual({ JP: 2019, US: null, 'US-CA': 2015, CA: 2001, 'CA-ON': 2001 });
-    await new Promise((r) => setTimeout(r, 5)); // a later edit
+    await new Promise((r) => realSetTimeout(r, 5)); // a later edit
     d.store.setVisited('JP', true, 2020);
     await d.sync.syncNow();
 

@@ -3,7 +3,7 @@ import { FlagIcon, GlobeIcon, ListIcon, PassportIcon, PlusIcon } from './compone
 import { openModal, setTab, useNav, type Modal, type Tab } from './lib/nav';
 import { initSync } from './lib/sync';
 import FlightsScreen from './components/FlightsScreen';
-import CountriesScreen from './components/CountriesScreen';
+import PlaceList from './components/PlaceList';
 import PassportScreen from './components/PassportScreen';
 import AddFlight from './components/AddFlight';
 import FlightDetail from './components/FlightDetail';
@@ -13,6 +13,7 @@ import PlaceSheet from './components/PlaceSheet';
 import Settings from './components/Settings';
 import Fleet, { AirframeDetail } from './components/Fleet';
 
+const CountriesScreen = lazy(() => import('./components/CountriesScreen'));
 const GlobeScreen = lazy(() => import('./components/GlobeScreen'));
 
 function ModalView({ m, depth }: { m: Modal; depth: number }) {
@@ -23,6 +24,7 @@ function ModalView({ m, depth }: { m: Modal; depth: number }) {
     case 'trip': return <TripDetail id={m.id} depth={depth} />;
     case 'country': return <CountryDetail code={m.code} depth={depth} />;
     case 'place': return <PlaceSheet code={m.code} depth={depth} />;
+    case 'places': return <PlaceList view={m.view} depth={depth} />;
     case 'settings': return <Settings depth={depth} />;
     case 'fleet': return <Fleet depth={depth} />;
     case 'airframe': return <AirframeDetail id={m.key} depth={depth} />;
@@ -47,7 +49,7 @@ export default function App() {
         <Suspense fallback={null}><GlobeScreen active={nav.tab === 'map'} /></Suspense>
       </div>
       {nav.tab === 'flights' && <FlightsScreen />}
-      {nav.tab === 'countries' && <CountriesScreen />}
+      {nav.tab === 'countries' && <Suspense fallback={null}><CountriesScreen /></Suspense>}
       {nav.tab === 'passport' && <PassportScreen />}
 
       <div className="dock">

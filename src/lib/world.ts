@@ -63,3 +63,10 @@ export const matchesPlace = (p: Place, query: string) => {
   const q = fold(query.trim());
   return !q || p.code.slice(-2).toLowerCase() === q || p.search.startsWith(q) || p.search.includes(` ${q}`);
 };
+
+/** The three checklists, each with its own total. `extra` names the places that can be marked but aren't counted. */
+export const PLACE_SETS: Record<'countries' | 'states' | 'provinces', { label: string; noun: string; places: Place[]; extra: [one: string, many: string] }> = {
+  countries: { label: 'Countries', noun: 'countries', places: PLACES, extra: ['territory', 'territories'] },
+  states: { label: 'US states', noun: 'states', places: US_STATES, extra: ['federal district', 'federal districts'] },
+  provinces: { label: 'Provinces', noun: 'provinces', places: CA_PROVINCES, extra: ['territory', 'territories'] },
+};

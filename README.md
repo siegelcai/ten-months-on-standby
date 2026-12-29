@@ -1,6 +1,6 @@
 # Standby Passport ✈︎
 
-A personal flight passport PWA for standby travel. It has a 3D globe of every route you've flown, a cleared/bumped log, trips, lifetime stats, visited countries and badges. A separate Countries tab is a checklist of every country, US state and Canadian province you've ever been to and the year you went, marked by hand and independent of the flight log.
+A personal flight passport PWA for standby travel. It has a 3D globe of every route you've flown, a cleared/bumped log, trips, lifetime stats, visited countries and badges. A separate Countries tab is a full-screen map to mark every country, US state and Canadian province you've ever been to and the year you went, kept by hand and independent of the flight log.
 
 ## Run locally
 
@@ -38,4 +38,4 @@ Data is cached on the device and works offline. Changes sync when you're back on
 ## Data
 
 - Airports come from [OurAirports](https://ourairports.com/data/) (public domain). To regenerate them, run `node scripts/build-airports.mjs airports.csv src/data/airports.json`.
-- Country shapes come from `world-atlas` (Natural Earth).
+- Country shapes come from `world-atlas` (Natural Earth). State and province shapes also come from Natural Earth (public domain); `scripts/build-regions.mjs` regenerates them.
