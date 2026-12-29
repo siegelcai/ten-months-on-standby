@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getState, onLocalChange, setState, setSync } from './store';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, cloudConfigured } from '../config';
-import type { Flight, Trip } from './types';
+import type { Flight, Trip, VisitedCountry } from './types';
 
 let client: SupabaseClient | null = null;
 let clientToken: string | null = null;
@@ -48,7 +48,11 @@ onLocalChange(() => {
 window.addEventListener('online', () => void syncNow());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncNow(); });
 
-type Row = { id: string; data: Flight | Trip; updated_at: string; deleted: boolean };
+type Item = Flight | Trip | VisitedCountry;
+type Row = { id: string; data: Item; updated_at: string; deleted: boolean };
+
+/** PostgREST / Postgres codes for a table that doesn't exist. */
+const missingTable = (e: { code?: string }) => e.code === 'PGRST205' || e.code === '42P01';
 
 export async function syncNow() {
   const sb = supabase();
@@ -64,19 +68,23 @@ export async function syncNow() {
     // Full two-way reconcile on every sync. (An incremental "changed since last pull" filter is
     // unsafe here: updated_at is the editing device's clock, so rows uploaded late by another
     // device can carry timestamps older than our last pull and would never be downloaded.)
-    for (const table of ['flights', 'trips'] as const) {
+    let countriesUnavailable = false;
+    for (const table of ['flights', 'trips', 'countries'] as const) {
       // 1. Download everything this user has on the server.
       const remote = new Map<string, Row>();
       for (let from = 0; ; from += 1000) {
         const { data, error } = await sb.from(table).select('id,data,updated_at,deleted').eq('username', user).order('id').range(from, from + 999);
+        if (error && table === 'countries' && missingTable(error)) { countriesUnavailable = true; break; }
         if (error) throw error;
         for (const r of (data ?? []) as Row[]) remote.set(r.id, r);
         if (!data || data.length < 1000) break;
       }
 
+      if (table === 'countries' && countriesUnavailable) continue; // keep them on this device until the table exists
+
       // 2. Merge: whichever side was edited most recently wins.
       setState((st) => {
-        const next = { ...st[table] } as Record<string, Flight | Trip>;
+        const next = { ...st[table] } as Record<string, Item>;
         for (const r of remote.values()) {
           const local = next[r.id];
           const remoteTime = Date.parse(r.updated_at);
@@ -87,7 +95,7 @@ export async function syncNow() {
 
       // 3. Upload anything the server is missing or has an older copy of.
       const s = getState();
-      const local = Object.values(s[table]) as (Flight | Trip)[];
+      const local = Object.values(s[table]) as Item[];
       const toPush = local.filter((d) => {
         const r = remote.get(d.id);
         return !r || Date.parse(d.updatedAt) > Date.parse(r.updated_at) || !!d.deleted !== r.deleted;
@@ -110,7 +118,7 @@ export async function syncNow() {
       }));
     }
     setState((st) => ({ ...st, lastPull: new Date().toISOString() }));
-    setSync({ status: 'idle', lastSync: new Date().toISOString() });
+    setSync({ status: 'idle', lastSync: new Date().toISOString(), countriesUnavailable });
   } catch (e) {
     setSync({ status: 'error', message: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e) });
   } finally {
@@ -138,7 +146,7 @@ async function startSession(user: string, token: string) {
     const switching = s.owner !== null && s.owner !== user;
     return {
       ...s,
-      ...(switching ? { flights: {}, trips: {}, dirty: { flights: [], trips: [] } } : {}),
+      ...(switching ? { flights: {}, trips: {}, countries: {}, dirty: { flights: [], trips: [], countries: [] } } : {}),
       owner: user,
       session: token,
       lastPull: null,

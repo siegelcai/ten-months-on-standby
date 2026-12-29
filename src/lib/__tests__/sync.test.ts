@@ -4,7 +4,10 @@ import type { Flight } from '../types';
 
 /** Minimal in-memory stand-in for the Supabase tables, PIN functions and row-level security that sync.ts uses. */
 type Row = { id: string; username?: string; data: unknown; updated_at: string; deleted: boolean };
-const server: Record<string, Map<string, Row>> = { flights: new Map(), trips: new Map() };
+const server: Record<string, Map<string, Row>> = { flights: new Map(), trips: new Map(), countries: new Map() };
+/** Primary keys: flights/trips have globally unique ids, countries are unique per user. */
+const key = (table: string, r: { id: string; username?: string }) => (table === 'countries' ? `${r.username}/${r.id}` : r.id);
+let countriesTable = true; // false = migrate-add-countries.sql hasn't been run
 
 const users = new Map<string, string | null>(); // username → PIN (null = legacy account, first sign-in sets it)
 const sessions = new Map<string, string>(); // token → username
@@ -38,7 +41,7 @@ vi.mock('@supabase/supabase-js', () => ({
         select: () => ({
           eq: (_col: string, val: string) => ({
             order: () => ({
-              range: async (from: number, to: number) => ({
+              range: async (from: number, to: number) => table === 'countries' && !countriesTable ? { data: null, error: { code: 'PGRST205', message: 'Could not find the table' } } : ({
                 data: [...server[table].values()].filter((r) => r.username === val && r.username === me()).sort((a, b) => a.id.localeCompare(b.id)).slice(from, to + 1),
                 error: null,
               }),
@@ -46,11 +49,11 @@ vi.mock('@supabase/supabase-js', () => ({
           }),
         }),
         upsert: async (rows: Row[]) => {
-          if (rows.some((r) => r.username !== me() || (server[table].has(r.id) && server[table].get(r.id)!.username !== me()))) {
+          if (rows.some((r) => r.username !== me() || (server[table].has(key(table, r)) && server[table].get(key(table, r))!.username !== me()))) {
             return { error: { message: 'new row violates row-level security policy' } };
           }
           // Postgres returns timestamptz as "+00:00", not "Z" — mimic that.
-          for (const r of rows) server[table].set(r.id, { ...r, updated_at: new Date(r.updated_at).toISOString().replace('Z', '+00:00') });
+          for (const r of rows) server[table].set(key(table, r), { ...r, updated_at: new Date(r.updated_at).toISOString().replace('Z', '+00:00') });
           return { error: null };
         },
       }),
@@ -76,7 +79,7 @@ async function device(storage: Record<string, string>) {
 }
 
 beforeEach(() => {
-  server.flights.clear(); server.trips.clear(); sessions.clear();
+  server.flights.clear(); server.trips.clear(); server.countries.clear(); countriesTable = true; sessions.clear();
   users.clear(); users.set('me', '1111'); users.set('alex', '2222');
 });
 
@@ -109,7 +112,7 @@ describe('sync', () => {
   it('uploads local flights the server never received, even if not marked dirty', async () => {
     const phone: Record<string, string> = {};
     const d = await device(phone);
-    d.store.setState((s) => ({ ...s, flights: { f2: flight('f2', '2026-11-01T00:00:00.000Z') }, dirty: { flights: [], trips: [] } }));
+    d.store.setState((s) => ({ ...s, flights: { f2: flight('f2', '2026-11-01T00:00:00.000Z') }, dirty: { flights: [], trips: [], countries: [] } }));
     await d.sync.syncNow();
     expect(server.flights.has('f2')).toBe(true);
   });
@@ -222,5 +225,61 @@ describe('sync', () => {
     await d.sync.signOut();
     await d.sync.signIn('me', '1111');
     expect(d.store.liveFlights().map((f) => f.id)).toEqual(['mine']);
+  });
+
+  it('syncs marked and unmarked countries between devices, separately from flights', async () => {
+    const phone: Record<string, string> = {};
+    let d = await device(phone);
+    d.store.saveFlight(flight('f6', ''));
+    d.store.setVisited('JP', true);
+    d.store.setVisited('PE', true);
+    d.store.setVisited('PE', false);
+    await d.sync.syncNow();
+    d.save();
+    expect(d.store.visitedCountries()).toEqual(['JP']); // the flight's CA and GB are not added
+    expect(d.store.getState().dirty.countries).toEqual([]);
+
+    d = await device({});
+    await d.sync.syncNow();
+    expect(d.store.visitedCountries()).toEqual(['JP']);
+  });
+
+  it('lets two accounts mark the same country', async () => {
+    const d = await device({});
+    await d.sync.signIn('me', '1111');
+    d.store.setVisited('JP', true);
+    await d.sync.signOut();
+    await d.sync.signIn('alex', '2222');
+    expect(d.store.visitedCountries()).toEqual([]);
+    d.store.setVisited('JP', true);
+    await d.sync.syncNow();
+    expect(d.store.getState().sync.status).toBe('idle');
+    expect([...server.countries.keys()].sort()).toEqual(['alex/JP', 'me/JP']);
+  });
+
+  it('still syncs flights when the countries table is missing, then uploads countries once it exists', async () => {
+    countriesTable = false;
+    const d = await device({});
+    d.store.saveFlight(flight('f7', ''));
+    d.store.setVisited('JP', true);
+    await d.sync.syncNow();
+    expect(server.flights.has('f7')).toBe(true);
+    expect(d.store.getState().sync).toMatchObject({ status: 'idle', countriesUnavailable: true });
+    expect(d.store.visitedCountries()).toEqual(['JP']);
+
+    countriesTable = true;
+    await d.sync.syncNow();
+    expect(server.countries.has('me/JP')).toBe(true);
+    expect(d.store.getState().sync.countriesUnavailable).toBe(false);
+  });
+
+  it('loads data saved before the Countries tab, and round-trips countries through a backup', async () => {
+    const old = { flights: {}, trips: {}, dirty: { flights: [], trips: [] }, settings: { units: 'km', homeAirport: 'YYZ', username: '' } };
+    let d = await device({ 'passport.v1': JSON.stringify(old) });
+    d.store.setVisited('JP', true);
+    const backup = d.store.exportJSON();
+    d = await device({});
+    expect(d.store.importJSON(backup)).toEqual({ flights: 0, countries: 1 });
+    expect(d.store.visitedCountries()).toEqual(['JP']);
   });
 });

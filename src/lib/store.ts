@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import type { Flight, Trip } from './types';
+import type { Flight, Trip, VisitedCountry } from './types';
 import type { Units } from './format';
+import { isPlace } from './world';
 
 export interface Settings {
   units: Units;
@@ -14,12 +15,16 @@ export interface SyncState {
   user?: string | null;
   message?: string | null;
   lastSync?: string | null;
+  /** The server has no countries table yet (migrate-add-countries.sql not run), so countries stay on this device. */
+  countriesUnavailable?: boolean;
 }
 
 interface State {
   flights: Record<string, Flight>;
   trips: Record<string, Trip>;
-  dirty: { flights: string[]; trips: string[] };
+  /** Countries ever visited, marked by hand and keyed by ISO alpha-2. Separate from countries flown to. */
+  countries: Record<string, VisitedCountry>;
+  dirty: { flights: string[]; trips: string[]; countries: string[] };
   lastPull: string | null;
   /** Account the local flights/trips belong to (null = never signed in; data predates accounts). */
   owner: string | null;
@@ -33,7 +38,8 @@ const KEY = 'passport.v1';
 const defaults: State = {
   flights: {},
   trips: {},
-  dirty: { flights: [], trips: [] },
+  countries: {},
+  dirty: { flights: [], trips: [], countries: [] },
   lastPull: null,
   owner: null,
   session: null,
@@ -47,7 +53,7 @@ function load(): State {
     if (s) {
       // Drop per-device keys from before config was shared.
       const { units, homeAirport, username } = { ...defaults.settings, ...s.settings } as Settings;
-      return { ...defaults, ...s, settings: { units, homeAirport, username }, sync: { status: 'off' } };
+      return { ...defaults, ...s, dirty: { ...defaults.dirty, ...s.dirty }, settings: { units, homeAirport, username }, sync: { status: 'off' } };
     }
   } catch { /* ignore corrupted storage */ }
   return defaults;
@@ -103,6 +109,13 @@ export function deleteTrip(id: string) {
   saveTrip({ ...t, deleted: true });
 }
 
+function saveCountry(c: VisitedCountry) {
+  const country = { ...c, updatedAt: now() };
+  setState((s) => ({ ...s, countries: { ...s.countries, [c.id]: country }, dirty: { ...s.dirty, countries: addDirty(s.dirty.countries, c.id) } }), { local: true });
+}
+
+export const setVisited = (code: string, visited: boolean) => saveCountry({ id: code, updatedAt: '', deleted: !visited });
+
 export function updateSettings(p: Partial<Settings>) {
   setState((s) => ({ ...s, settings: { ...s.settings, ...p } }));
 }
@@ -144,14 +157,24 @@ export function liveTrips(s: State = state): Trip[] {
   return tripOut;
 }
 
-export function exportJSON(): string {
-  return JSON.stringify({ version: 1, exportedAt: now(), flights: Object.values(state.flights), trips: Object.values(state.trips) }, null, 2);
+let countrySrc: Record<string, VisitedCountry> | null = null;
+let countryOut: string[] = [];
+/** ISO codes of every country marked as visited. */
+export function visitedCountries(s: State = state): string[] {
+  if (s.countries !== countrySrc) { countrySrc = s.countries; countryOut = Object.values(s.countries).filter((c) => !c.deleted).map((c) => c.id); }
+  return countryOut;
 }
 
-export function importJSON(text: string): number {
-  const data = JSON.parse(text) as { flights?: Flight[]; trips?: Trip[] };
+export function exportJSON(): string {
+  return JSON.stringify({ version: 1, exportedAt: now(), flights: Object.values(state.flights), trips: Object.values(state.trips), countries: Object.values(state.countries) }, null, 2);
+}
+
+export function importJSON(text: string): { flights: number; countries: number } {
+  const data = JSON.parse(text) as { flights?: Flight[]; trips?: Trip[]; countries?: VisitedCountry[] };
   let n = 0;
   for (const t of data.trips ?? []) if (t.id && t.name) saveTrip(t);
   for (const f of data.flights ?? []) if (f.id && f.from && f.to) { saveFlight(f); n++; }
-  return n;
+  let c = 0;
+  for (const v of data.countries ?? []) if (isPlace(v.id)) { saveCountry(v); if (!v.deleted) c++; }
+  return { flights: n, countries: c };
 }

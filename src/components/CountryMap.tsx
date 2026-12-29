@@ -30,7 +30,9 @@ function shapes(): Shape[] {
     const g = f.geometry;
     const polys: Ring[][] = g?.type === 'Polygon' ? [g.coordinates as Ring[]] : g?.type === 'MultiPolygon' ? (g.coordinates as Ring[][]) : [];
     const id = String(f.id ?? '').padStart(3, '0');
-    return { a2: id ? numericToAlpha2(id) : '', d: polys.map((p) => p.map(ringPath).join('')).join('') };
+    // Kosovo has no numeric ISO code in world-atlas.
+    const a2 = (f.properties as { name?: string } | null)?.name === 'Kosovo' ? 'XK' : numericToAlpha2(id);
+    return { a2, d: polys.map((p) => p.map(ringPath).join('')).join('') };
   });
   return cache;
 }

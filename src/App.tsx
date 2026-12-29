@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { GlobeIcon, ListIcon, PassportIcon, PlusIcon } from './components/icons';
+import { FlagIcon, GlobeIcon, ListIcon, PassportIcon, PlusIcon } from './components/icons';
 import { openModal, setTab, useNav, type Modal, type Tab } from './lib/nav';
 import { initSync } from './lib/sync';
 import FlightsScreen from './components/FlightsScreen';
+import CountriesScreen from './components/CountriesScreen';
 import PassportScreen from './components/PassportScreen';
 import AddFlight from './components/AddFlight';
 import FlightDetail from './components/FlightDetail';
@@ -29,6 +30,7 @@ function ModalView({ m, depth }: { m: Modal; depth: number }) {
 const tabs: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
   { id: 'map', label: 'Map', icon: GlobeIcon },
   { id: 'flights', label: 'Flights', icon: ListIcon },
+  { id: 'countries', label: 'Countries', icon: FlagIcon },
   { id: 'passport', label: 'Passport', icon: PassportIcon },
 ];
 
@@ -43,6 +45,7 @@ export default function App() {
         <Suspense fallback={null}><GlobeScreen active={nav.tab === 'map'} /></Suspense>
       </div>
       {nav.tab === 'flights' && <FlightsScreen />}
+      {nav.tab === 'countries' && <CountriesScreen />}
       {nav.tab === 'passport' && <PassportScreen />}
 
       <div className="dock">

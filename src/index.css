@@ -139,7 +139,7 @@ textarea.input { height: auto; min-height: 88px; padding: 12px 14px; resize: non
 .empty { text-align: center; padding: 48px 24px; color: var(--text-2); }
 
 /* ---------- Tab bar ---------- */
-/* Floating pill with the three tabs, plus a separate round "+" button on the right. */
+/* Floating pill with the tabs, plus a separate round "+" button on the right. */
 .dock {
   position: absolute; left: 16px; right: 16px; z-index: 20;
   bottom: max(12px, calc(var(--safe-bottom) - 8px));
@@ -148,7 +148,7 @@ textarea.input { height: auto; min-height: 88px; padding: 12px 14px; resize: non
 .dock > * { pointer-events: auto; }
 .tabbar {
   flex: 1; height: var(--tabbar-h); padding: 0 6px;
-  display: grid; grid-template-columns: repeat(3, 1fr); align-items: center;
+  display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
   background: rgba(18, 23, 36, 0.72); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 32px;
   backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);

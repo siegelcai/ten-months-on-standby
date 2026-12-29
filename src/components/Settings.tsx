@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Sheet from './Sheet';
-import { exportJSON, importJSON, liveFlights, liveTrips, updateSettings, useStore } from '../lib/store';
+import { exportJSON, importJSON, liveFlights, liveTrips, updateSettings, useStore, visitedCountries } from '../lib/store';
 import { createAccount, signIn, signOut, syncNow } from '../lib/sync';
 import { airport } from '../lib/airports';
 import { todayISO } from '../lib/format';
@@ -92,6 +92,7 @@ export default function Settings({ depth }: { depth: number }) {
   const settings = useStore((s) => s.settings);
   const flightCount = useStore((s) => liveFlights(s).length);
   const tripCount = useStore((s) => liveTrips(s).length);
+  const countryCount = useStore((s) => visitedCountries(s).length);
   const [home, setHome] = useState(settings.homeAirport);
   const fileRef = useRef<HTMLInputElement>(null);
   const homeAirport = airport(home);
@@ -118,7 +119,7 @@ export default function Settings({ depth }: { depth: number }) {
     if (!f) return;
     try {
       const n = importJSON(await f.text());
-      alert(`Imported ${n} flight${n === 1 ? '' : 's'}.`);
+      alert(`Imported ${n.flights} flight${n.flights === 1 ? '' : 's'}${n.countries ? ` and ${n.countries} visited ${n.countries === 1 ? 'country' : 'countries'}` : ''}.`);
     } catch (err) {
       alert(`Couldn’t import that file: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -153,6 +154,7 @@ export default function Settings({ depth }: { depth: number }) {
       <div className="list">
         <div className="row"><span className="grow">Flights</span><span className="num muted">{flightCount}</span></div>
         <div className="row"><span className="grow">Trips</span><span className="num muted">{tripCount}</span></div>
+        <div className="row"><span className="grow">Countries marked</span><span className="num muted">{countryCount}</span></div>
         <button className="row" onClick={() => void doExport()}><span className="grow link" style={{ fontSize: 16 }}>Export backup (JSON)</span></button>
         <button className="row" onClick={() => fileRef.current?.click()}><span className="grow link" style={{ fontSize: 16 }}>Import backup</span></button>
       </div>

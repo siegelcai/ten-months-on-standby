@@ -37,6 +37,13 @@ export interface Trip {
   deleted?: boolean;
 }
 
+/** A country marked by hand as visited at any point in life. Not derived from flights. */
+export interface VisitedCountry {
+  id: string; // ISO alpha-2
+  updatedAt: string;
+  deleted?: boolean;
+}
+
 export interface Airport {
   iata: string;
   icao: string;

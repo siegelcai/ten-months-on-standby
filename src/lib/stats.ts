@@ -8,6 +8,7 @@ countries.registerLocale(en);
 /** Everyday names where the ISO one is formal or inverted ("Korea, Republic of"). */
 const SHORT_NAMES: Record<string, string> = {
   KR: 'South Korea', LA: 'Laos', MD: 'Moldova', FM: 'Micronesia', VG: 'British Virgin Islands', VI: 'US Virgin Islands',
+  CG: 'Congo (Brazzaville)', CD: 'DR Congo', SY: 'Syria', VA: 'Vatican City',
   BQ: 'Caribbean Netherlands', SX: 'Sint Maarten', MF: 'Saint Martin', FK: 'Falkland Islands',
 };
 export const countryName = (a2: string) => SHORT_NAMES[a2] ?? countries.getName(a2, 'en', { select: 'alias' }) ?? a2;

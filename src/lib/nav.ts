@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Flight } from './types';
 
-export type Tab = 'map' | 'flights' | 'passport';
+export type Tab = 'map' | 'flights' | 'countries' | 'passport';
 export type Modal =
   | { type: 'add'; prefill?: Partial<Flight> } // new flight (prefill e.g. tripId) …
   | { type: 'edit'; id: string; fly?: boolean } // … or edit existing (fly: log a planned flight as flown)

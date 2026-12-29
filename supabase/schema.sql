@@ -1,5 +1,6 @@
 -- Fresh install: Supabase Dashboard → SQL Editor → New query → paste → Run,
--- then run migrate-to-pins.sql the same way (accounts, PINs, sessions and the privacy rules).
+-- then run migrate-to-pins.sql the same way (accounts, PINs, sessions and the privacy rules),
+-- then migrate-add-countries.sql (the Countries tab).
 -- (Upgrading a project that used email logins? Run migrate-to-usernames.sql, then migrate-to-pins.sql.)
 --
 -- People create their own accounts in the app (Settings → Cloud sync → Create account).
