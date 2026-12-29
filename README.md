@@ -1,6 +1,6 @@
 # Standby Passport ✈︎
 
-A personal flight passport PWA for standby travel. It has a 3D globe of every route you've flown, a cleared/bumped log, trips, lifetime stats, visited countries and badges. A separate Countries tab is a checklist of every country, US state and Canadian province you've ever been to, marked by hand and independent of the flight log.
+A personal flight passport PWA for standby travel. It has a 3D globe of every route you've flown, a cleared/bumped log, trips, lifetime stats, visited countries and badges. A separate Countries tab is a checklist of every country, US state and Canadian province you've ever been to and the year you went, marked by hand and independent of the flight log.
 
 ## Run locally
 

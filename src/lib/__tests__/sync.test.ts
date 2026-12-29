@@ -253,6 +253,31 @@ describe('sync', () => {
     expect(d.store.visitedCountries().sort()).toEqual(['CA', 'US']);
   });
 
+  it('stores the year of a visit, syncs changes to it, and gives it to a newly marked country', async () => {
+    const phone: Record<string, string> = {};
+    let d = await device(phone);
+    d.store.setVisited('JP', true, 2019);
+    d.store.setVisited('US', true); // marked before years existed
+    d.store.setVisited('US-CA', true, 2015);
+    d.store.setVisited('CA-ON', true, 2001);
+    await d.sync.syncNow();
+    d.save();
+
+    d = await device({});
+    await d.sync.syncNow();
+    const years = () => Object.fromEntries(Object.values(d.store.getState().countries).map((c) => [c.id, c.year]));
+    expect(years()).toEqual({ JP: 2019, US: null, 'US-CA': 2015, CA: 2001, 'CA-ON': 2001 });
+    await new Promise((r) => setTimeout(r, 5)); // a later edit
+    d.store.setVisited('JP', true, 2020);
+    await d.sync.syncNow();
+
+    d = await device(phone);
+    await d.sync.syncNow();
+    expect(years().JP).toBe(2020);
+    d.store.setVisited('JP', false);
+    expect(years().JP).toBeNull();
+  });
+
   it('lets two accounts mark the same country', async () => {
     const d = await device({});
     await d.sync.signIn('me', '1111');

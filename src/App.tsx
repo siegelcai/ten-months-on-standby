@@ -9,6 +9,7 @@ import AddFlight from './components/AddFlight';
 import FlightDetail from './components/FlightDetail';
 import TripDetail from './components/TripDetail';
 import CountryDetail from './components/CountryDetail';
+import PlaceSheet from './components/PlaceSheet';
 import Settings from './components/Settings';
 import Fleet, { AirframeDetail } from './components/Fleet';
 
@@ -21,6 +22,7 @@ function ModalView({ m, depth }: { m: Modal; depth: number }) {
     case 'flight': return <FlightDetail id={m.id} depth={depth} />;
     case 'trip': return <TripDetail id={m.id} depth={depth} />;
     case 'country': return <CountryDetail code={m.code} depth={depth} />;
+    case 'place': return <PlaceSheet code={m.code} depth={depth} />;
     case 'settings': return <Settings depth={depth} />;
     case 'fleet': return <Fleet depth={depth} />;
     case 'airframe': return <AirframeDetail id={m.key} depth={depth} />;

@@ -40,6 +40,8 @@ export interface Trip {
 /** A country, US state or Canadian province marked by hand as visited at any point in life. Not derived from flights. */
 export interface VisitedCountry {
   id: string; // ISO alpha-2, or ISO 3166-2 for states and provinces (US-CA, CA-ON)
+  /** Year visited, if remembered. */
+  year?: number | null;
   updatedAt: string;
   deleted?: boolean;
 }

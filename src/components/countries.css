@@ -41,4 +41,15 @@
 .cl-territory { display: block; font-size: 12px; }
 .cl-check { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.25); }
 .cl-check svg { width: 16px; height: 16px; }
-.cl-row[aria-checked='true'] .cl-check { border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a0e00; }
+.cl-row[aria-pressed='true'] .cl-check { border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a0e00; }
+.cl-year { font-size: 15px; color: var(--text-2); }
+.cl-year.add { color: var(--sky); }
+
+/* ---------- Year picker for a place ---------- */
+.pl-hero { text-align: center; padding: 0 0 18px; }
+.pl-flag { font-size: 64px; line-height: 1.1; }
+.pl-hero h1 { margin: 4px 0 2px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.pl-years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+.pl-years > button { height: 48px; border-radius: 12px; font-size: 17px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--hair); }
+.pl-years > button:active { transform: scale(0.96); }
+.pl-years > button[aria-pressed='true'] { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a0e00; border-color: transparent; }

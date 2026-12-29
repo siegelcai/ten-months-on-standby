@@ -114,11 +114,11 @@ function saveCountry(c: VisitedCountry) {
   setState((s) => ({ ...s, countries: { ...s.countries, [c.id]: country }, dirty: { ...s.dirty, countries: addDirty(s.dirty.countries, c.id) } }), { local: true });
 }
 
-/** Marking a state or province also marks its country. Unmarking never touches the country. */
-export function setVisited(code: string, visited: boolean) {
-  saveCountry({ id: code, updatedAt: '', deleted: !visited });
+/** Marking a state or province also marks its country, with the same year, if it isn't marked yet. Unmarking never touches the country. */
+export function setVisited(code: string, visited: boolean, year: number | null = null) {
+  saveCountry({ id: code, updatedAt: '', deleted: !visited, year: visited ? year : null });
   const country = code.split('-')[0];
-  if (visited && country !== code && !visitedCountries().includes(country)) saveCountry({ id: country, updatedAt: '' });
+  if (visited && country !== code && !visitedCountries().includes(country)) saveCountry({ id: country, updatedAt: '', year });
 }
 
 export function updateSettings(p: Partial<Settings>) {

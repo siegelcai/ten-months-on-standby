@@ -8,6 +8,7 @@ export type Modal =
   | { type: 'flight'; id: string } // flight detail / boarding-pass view
   | { type: 'trip'; id: string } // trip detail
   | { type: 'country'; code: string } // one visited country (ISO alpha-2)
+  | { type: 'place'; code: string } // mark a place on the lifetime checklist, or edit its year
   | { type: 'settings' }
   | { type: 'fleet' } // every FIN / airframe flown
   | { type: 'airframe'; key: string }; // one airframe's flights

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { flagEmoji } from '../lib/stats';
-import { setVisited, useStore, visitedCountries } from '../lib/store';
+import { openModal } from '../lib/nav';
+import { useStore, visitedCountries } from '../lib/store';
 import { CA_PROVINCES, matchesPlace, PLACES, US_STATES, type Place } from '../lib/world';
 import CountryMap from './CountryMap';
 import { CheckIcon } from './icons';
@@ -75,6 +76,7 @@ export default function CountriesScreen() {
 }
 
 function Group({ name, all, places, visited }: { name: string; all: Place[]; places: Place[]; visited: Set<string> }) {
+  const saved = useStore((s) => s.countries);
   if (!places.length) return null;
   return (
     <section>
@@ -85,12 +87,14 @@ function Group({ name, all, places, visited }: { name: string; all: Place[]; pla
       <div className="list">
         {places.map((p) => {
           const on = visited.has(p.code);
+          const year = saved[p.code]?.year;
           return (
-            <button key={p.code} className="row cl-row" role="checkbox" aria-checked={on} onClick={() => setVisited(p.code, !on)}>
+            <button key={p.code} className="row cl-row" aria-haspopup="dialog" aria-pressed={on} onClick={() => openModal({ type: 'place', code: p.code })}>
               {p.code.length === 2
                 ? <span className="cl-flag" aria-hidden>{flagEmoji(p.code)}</span>
                 : <span className="cl-code code" aria-hidden>{p.code.slice(3)}</span>}
               <span className="grow">{p.name}{p.territory && p.code.length === 2 && <span className="faint cl-territory">Territory</span>}</span>
+              {on && <span className={`cl-year num${year ? '' : ' add'}`}>{year ?? 'Add year'}</span>}
               <span className="cl-check" aria-hidden>{on && <CheckIcon />}</span>
             </button>
           );

@@ -56,6 +56,7 @@ export const COUNTRY_TOTAL = PLACES.filter((p) => !p.territory).length;
 const byCode = new Map([...PLACES, ...US_STATES, ...CA_PROVINCES].map((p) => [p.code, p]));
 /** How many of the marked codes count as countries (no territories, states or provinces). */
 export const countCountries = (codes: string[]) => PLACES.filter((p) => !p.territory && codes.includes(p.code)).length;
+export const placeByCode = (code: string) => byCode.get(code);
 export const isPlace = (code: string) => byCode.has(code);
 
 export const matchesPlace = (p: Place, query: string) => {
