@@ -22,7 +22,7 @@ export interface SyncState {
 interface State {
   flights: Record<string, Flight>;
   trips: Record<string, Trip>;
-  /** Countries ever visited, marked by hand and keyed by ISO alpha-2. Separate from countries flown to. */
+  /** Countries ever visited, marked by hand and keyed by ISO code (states and provinces too, e.g. US-CA). Separate from countries flown to. */
   countries: Record<string, VisitedCountry>;
   dirty: { flights: string[]; trips: string[]; countries: string[] };
   lastPull: string | null;
@@ -114,7 +114,12 @@ function saveCountry(c: VisitedCountry) {
   setState((s) => ({ ...s, countries: { ...s.countries, [c.id]: country }, dirty: { ...s.dirty, countries: addDirty(s.dirty.countries, c.id) } }), { local: true });
 }
 
-export const setVisited = (code: string, visited: boolean) => saveCountry({ id: code, updatedAt: '', deleted: !visited });
+/** Marking a state or province also marks its country. Unmarking never touches the country. */
+export function setVisited(code: string, visited: boolean) {
+  saveCountry({ id: code, updatedAt: '', deleted: !visited });
+  const country = code.split('-')[0];
+  if (visited && country !== code && !visitedCountries().includes(country)) saveCountry({ id: country, updatedAt: '' });
+}
 
 export function updateSettings(p: Partial<Settings>) {
   setState((s) => ({ ...s, settings: { ...s.settings, ...p } }));
@@ -159,7 +164,7 @@ export function liveTrips(s: State = state): Trip[] {
 
 let countrySrc: Record<string, VisitedCountry> | null = null;
 let countryOut: string[] = [];
-/** ISO codes of every country marked as visited. */
+/** ISO codes of every country, state and province marked as visited. */
 export function visitedCountries(s: State = state): string[] {
   if (s.countries !== countrySrc) { countrySrc = s.countries; countryOut = Object.values(s.countries).filter((c) => !c.deleted).map((c) => c.id); }
   return countryOut;

@@ -4,6 +4,7 @@ import { exportJSON, importJSON, liveFlights, liveTrips, updateSettings, useStor
 import { createAccount, signIn, signOut, syncNow } from '../lib/sync';
 import { airport } from '../lib/airports';
 import { todayISO } from '../lib/format';
+import { countCountries } from '../lib/world';
 import './passport.css';
 
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 4);
@@ -92,7 +93,7 @@ export default function Settings({ depth }: { depth: number }) {
   const settings = useStore((s) => s.settings);
   const flightCount = useStore((s) => liveFlights(s).length);
   const tripCount = useStore((s) => liveTrips(s).length);
-  const countryCount = useStore((s) => visitedCountries(s).length);
+  const countryCount = useStore((s) => countCountries(visitedCountries(s)));
   const [home, setHome] = useState(settings.homeAirport);
   const fileRef = useRef<HTMLInputElement>(null);
   const homeAirport = airport(home);
@@ -119,7 +120,7 @@ export default function Settings({ depth }: { depth: number }) {
     if (!f) return;
     try {
       const n = importJSON(await f.text());
-      alert(`Imported ${n.flights} flight${n.flights === 1 ? '' : 's'}${n.countries ? ` and ${n.countries} visited ${n.countries === 1 ? 'country' : 'countries'}` : ''}.`);
+      alert(`Imported ${n.flights} flight${n.flights === 1 ? '' : 's'}${n.countries ? ` and ${n.countries} visited ${n.countries === 1 ? 'place' : 'places'}` : ''}.`);
     } catch (err) {
       alert(`Couldn’t import that file: ${err instanceof Error ? err.message : String(err)}`);
     }

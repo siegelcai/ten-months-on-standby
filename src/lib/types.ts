@@ -37,9 +37,9 @@ export interface Trip {
   deleted?: boolean;
 }
 
-/** A country marked by hand as visited at any point in life. Not derived from flights. */
+/** A country, US state or Canadian province marked by hand as visited at any point in life. Not derived from flights. */
 export interface VisitedCountry {
-  id: string; // ISO alpha-2
+  id: string; // ISO alpha-2, or ISO 3166-2 for states and provinces (US-CA, CA-ON)
   updatedAt: string;
   deleted?: boolean;
 }

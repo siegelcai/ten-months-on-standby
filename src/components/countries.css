@@ -35,6 +35,8 @@
 .cl-controls { margin-top: 18px; }
 .cl-continent { display: flex; align-items: baseline; justify-content: space-between; }
 .cl-continent .num { font-size: 14px; font-weight: 600; }
+.cl-views { margin-bottom: 14px; }
+.cl-code { width: 34px; color: var(--text-2); }
 .cl-flag { font-size: 28px; line-height: 1; }
 .cl-territory { display: block; font-size: 12px; }
 .cl-check { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.25); }

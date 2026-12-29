@@ -244,6 +244,15 @@ describe('sync', () => {
     expect(d.store.visitedCountries()).toEqual(['JP']);
   });
 
+  it('marks the country along with a state or province, but not the reverse', async () => {
+    const d = await device({});
+    d.store.setVisited('US-CA', true);
+    expect(d.store.visitedCountries().sort()).toEqual(['US', 'US-CA']);
+    d.store.setVisited('US-CA', false);
+    d.store.setVisited('CA', true);
+    expect(d.store.visitedCountries().sort()).toEqual(['CA', 'US']);
+  });
+
   it('lets two accounts mark the same country', async () => {
     const d = await device({});
     await d.sync.signIn('me', '1111');
